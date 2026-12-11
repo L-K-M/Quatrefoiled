@@ -73,6 +73,11 @@ func run() -> void:
 	controller.join_pressed = false
 	key(KEY_ENTER)
 	check(game.state == Main.PLAYING and game.contest.target == 5 and game.bots[2].level == 2, "start uses the displayed target and difficulty")
+	var started_contest = game.contest
+	var started_round = game.round
+	key(KEY_ENTER)
+	key(KEY_KP_ENTER)
+	check(game.contest == started_contest and game.round == started_round, "Enter during play does not restart the match")
 	game._on_joy_changed(23, false)
 	check(game.seats[0] == keyboard and game.bots[0] == null, "disconnect preserves the other human")
 	check(game.seats[1] == null and game.bots[1] != null, "a bot takes over the disconnected seat")
