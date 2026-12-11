@@ -322,6 +322,14 @@ func set_hint(text: String) -> void:
 	_hint.text = text
 
 
+## A line at the foot of the screen during play; menus keep their own hints.
+func set_play_hint(text: String) -> void:
+	if _mode != "":
+		return
+	_hint.text = text
+	_hint.visible = text != ""
+
+
 func set_hud(top: String) -> void:
 	_hud_top.text = top
 	_hud_top.visible = top != ""
@@ -379,7 +387,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			"lobby":
 				title_pressed.emit()
 				get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_accept") and not _list.accept_enabled:
+	elif event.is_action_pressed("ui_accept") and _mode == "lobby" and not _list.accept_enabled:
 		# in the lobby the confirm button belongs to joining; Enter is the keyboard's start key
 		if event is InputEventKey and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			start_pressed.emit()

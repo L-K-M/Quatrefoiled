@@ -4,6 +4,7 @@ extends SceneTree
 
 const Main = preload("res://src/game/main.gd")
 const Settings = preload("res://src/game/settings.gd")
+const Round = preload("res://src/core/round.gd")
 
 class MemorySettings extends Settings:
 	func save() -> void:
@@ -81,6 +82,29 @@ func run() -> void:
 	check(game.paused and ui.mode() == "pause", "escape pauses play")
 	button(JOY_BUTTON_B)
 	check(not game.paused and ui.mode() == "", "B resumes play")
+	# Once every human is out, holding Enter runs the bots' end game faster.
+	game.round.state = Round.PLAYING
+	check(not game._fast_forward_ready(), "no fast-forward while a human still plays")
+	game.round.eliminate(game.round.players[0])
+	game._process(1.0 / 60)
+	check(game._fast_forward_ready() and ui._hint.visible and ui._hint.text.contains("fast-forward"), "fast-forward is offered once every human is out")
+	var contest_before = game.contest
+	var tick_before: int = game.round.tick
+	var enter := InputEventKey.new()
+	enter.physical_keycode = KEY_ENTER
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	Input.parse_input_event(enter)
+	Input.flush_buffered_events()
+	game._physics_process(1.0 / 60)
+	check(game.round.tick - tick_before == Main.FAST_FORWARD and game.contest == contest_before, "holding Enter runs the round faster")
+	var release: InputEventKey = enter.duplicate()
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+	tick_before = game.round.tick
+	game._physics_process(1.0 / 60)
+	check(game.round.tick - tick_before == 1, "letting go returns to normal speed")
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
