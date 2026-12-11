@@ -53,6 +53,8 @@ var _seed := 1
 var _shake := 0.0
 var _lean := 0.0
 var _lean_seat := -1
+var _shake_time := 0.0
+var _shake_noise := FastNoiseLite.new()
 var _result_timer := 0.0
 var _standings_delay := 0.0
 var _ko_beat_timer := 0.0
@@ -92,6 +94,9 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(_quit)
 	_rng.randomize()
+	_shake_noise.frequency = 1.0
+	_shake_noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	_shake_noise.seed = 12345
 	settings = Settings.new()
 	if not settings.load_file():
 		settings.quality = Settings.default_quality()
@@ -875,13 +880,18 @@ func _process(delta: float) -> void:
 	_update_fast_forward_hint()
 	if not paused:
 		_shake = move_toward(_shake, 0.0, delta * 2.2)
+		_shake_time += delta
 		_lean = move_toward(_lean, 0.0, delta * 1.1)
+		# Large noise coordinates lose precision after long sessions. Start
+		# over only between impacts, when the change of phase is invisible.
+		if _shake == 0.0 and _shake_time >= 3600.0:
+			_shake_time = 0.0
 		var amount := minf(_shake, 1.5) * 0.012 * settings.shake
 		var lean_x := 0.0
 		if _lean > 0.0 and _lean_seat >= 0:
 			lean_x = Layout.window_x(_lean_seat) * 0.045 * _lean * settings.shake
-		stage.camera.h_offset = lean_x + _rng.randf_range(-amount, amount)
-		stage.camera.v_offset = _rng.randf_range(-amount, amount)
+		stage.camera.h_offset = lean_x + _shake_noise.get_noise_2d(_shake_time * 12.0, 0.0) * amount
+		stage.camera.v_offset = _shake_noise.get_noise_2d(_shake_time * 12.0, 73.0) * amount
 		if round.state == Round.PLAYING:
 			for i in 4:
 				var p = round.players[i]

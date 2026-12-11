@@ -56,7 +56,21 @@ var _vis_py := 0.0
 var _snap := true
 var _cells: Array = []
 var _lift := 0.0
-var _shake := 0.0
+var _jolt_offset := 0.0
+var _jolt_velocity := 0.0
+var _jolt_remainder := 0.0
+## The jolt is a damped spring (stiffness and damping per unit mass: a dip
+## settles in about half a second), integrated in fixed steps of 1/240 s.
+const JOLT_STIFFNESS := 900.0
+const JOLT_DAMPING := 30.0
+const JOLT_STEP := 1.0 / 240.0
+## A kick's look-ahead: 0.3 s, past the first dip and the swing back up,
+## after which the motion has died down to a few per cent.
+const JOLT_LOOKAHEAD := 72
+## Downward speed (m/s) of a kick of strength 1.
+const JOLT_KICK := 1.2
+## How deep (m) the strongest single kick dips from rest, worked out once.
+static var _jolt_floor := -1.0
 var _tray_key := -1
 var shake_scale := 1.0
 var _foiled_time := 0.0
@@ -73,7 +87,6 @@ var _target_material: ShaderMaterial
 var _target_time := 0.0
 var _target_span := 1.0
 var _base_position := Vector3.ZERO
-var _rng := RandomNumberGenerator.new()
 
 
 ## Builds the window once. `bind` gives it the glazier to show.
@@ -81,7 +94,6 @@ func setup(p_seat: int) -> void:
 	seat = p_seat
 	_base_position = Vector3(Layout.window_x(seat) - 1.0, Layout.SILL, Layout.GLASS_Z)
 	position = _base_position
-	_rng.seed = seat * 977 + 13
 	if _quad == null:
 		_quad = MeshKit.unit_quad()
 	var base := ShaderMaterial.new()
@@ -129,7 +141,10 @@ func bind(p_player, caption: String, score: int) -> void:
 	clear_callouts()
 	_tray_key = -1
 	_lift = 0.0
-	_shake = 0.0
+	_jolt_offset = 0.0
+	_jolt_velocity = 0.0
+	_jolt_remainder = 0.0
+	position = _base_position
 	_snap = true
 	refresh()
 
@@ -516,15 +531,22 @@ func _process(delta: float) -> void:
 	_update_flash()
 	_update_tray()
 	_lift = move_toward(_lift, 0.0, delta * 7.0)
-	_shake = move_toward(_shake, 0.0, delta * 3.0)
 	_update_foiled(delta)
 	_update_callouts(delta)
 	_panes_node.position = Vector3(0, -_lift * Layout.CELL, 0)
-	if _shake > 0.0:
-		var jolt := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * _shake * shake_scale * 0.02
-		position = _base_position + jolt
-	else:
-		position = _base_position
+	# Use the exact same steps as _jolt_room(). Shorter steps at high refresh
+	# rates would damp the spring less and let it dip past the predicted floor.
+	_jolt_remainder += minf(delta, 0.25)
+	var steps := floori(_jolt_remainder / JOLT_STEP)
+	_jolt_remainder -= steps * JOLT_STEP
+	for i in steps:
+		_jolt_velocity += (-JOLT_STIFFNESS * _jolt_offset - JOLT_DAMPING * _jolt_velocity) * JOLT_STEP
+		_jolt_offset += _jolt_velocity * JOLT_STEP
+	# Interpolate towards the next step for display only. Scaling here lets
+	# the player turn down a jolt that is already in progress.
+	var next_velocity := _jolt_velocity + (-JOLT_STIFFNESS * _jolt_offset - JOLT_DAMPING * _jolt_velocity) * JOLT_STEP
+	var shown := _jolt_offset + next_velocity * _jolt_remainder
+	position = _base_position + Vector3(0.0, shown * shake_scale, 0.0)
 
 
 func _update_foiled(delta: float) -> void:
@@ -673,9 +695,48 @@ func _update_tray() -> void:
 
 
 ## Cullet has landed: the stack rises into place and the window jolts.
+## The kick is tuned so the first dip is about 0.02 * strength metres. Kicks
+## that come close together add up, but the window never dips deeper than the
+## strongest single kick takes it from rest, however many land and whenever
+## (fast-forward, --skip, a kick at the bottom of a dip): a kick is cut to the
+## room that is left.
 func jolt(rows: int) -> void:
 	_lift = minf(float(rows), 6.0)
-	_shake = minf(0.4 + 0.12 * rows, 1.2)
+	var kick := JOLT_KICK * minf(0.4 + 0.12 * rows, 1.2)
+	_jolt_velocity -= clampf(_jolt_room(), 0.0, kick)
+
+
+## The largest downward kick (m/s) that keeps the dip that follows within the
+## strongest single kick's. The spring is linear, so the motion after a kick
+## of speed k is the motion without it plus k times the motion after a kick
+## of 1 m/s from rest; each look-ahead step where that kick pulls the window
+## down limits k.
+func _jolt_room() -> float:
+	if _jolt_floor < 0.0:
+		_jolt_floor = -_jolt_lowest(0.0, -JOLT_KICK * 1.2)
+	var x := _jolt_offset
+	var v := _jolt_velocity
+	var ux := 0.0
+	var uv := -1.0
+	var room := INF
+	for i in JOLT_LOOKAHEAD:
+		v += (-JOLT_STIFFNESS * x - JOLT_DAMPING * v) * JOLT_STEP
+		x += v * JOLT_STEP
+		uv += (-JOLT_STIFFNESS * ux - JOLT_DAMPING * uv) * JOLT_STEP
+		ux += uv * JOLT_STEP
+		if ux < 0.0:
+			room = minf(room, (x + _jolt_floor) / -ux)
+	return room
+
+
+## The lowest offset (m) the spring reaches from the given state.
+static func _jolt_lowest(x: float, v: float) -> float:
+	var lowest := x
+	for i in JOLT_LOOKAHEAD:
+		v += (-JOLT_STIFFNESS * x - JOLT_DAMPING * v) * JOLT_STEP
+		x += v * JOLT_STEP
+		lowest = minf(lowest, x)
+	return lowest
 
 
 func snap_piece() -> void:
