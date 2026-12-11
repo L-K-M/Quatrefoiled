@@ -180,7 +180,6 @@ func _open(mode: String, dim: float) -> void:
 	_dim.color = Color(0.0, 0.0, 0.0, dim)
 	_list.clear()
 	_list.visible = true
-	_list.set_process_unhandled_input(mode != "results")
 	_list.accept_enabled = true
 	_list.offset_top = -170.0
 	_list.offset_bottom = 430.0
@@ -303,13 +302,14 @@ func show_pause(settings: RefCounted) -> void:
 	_hint.text = "Esc, B or Start to resume"
 
 
-func show_results(heading: String, target: int, rows: Array, hint: String) -> void:
+func show_results(heading: String, target: int, rows: Array, action: String) -> void:
 	_open("results", 0.55)
 	_heading.text = heading
 	_sub.text = "Match standings   ·   First to %d" % target
 	for row: Array in rows:
 		_list.add_text(row[0], row[1])
-	_hint.text = hint
+	_list.focus = _list.add_action(action, func(): confirm_pressed.emit())
+	_hint.text = ""
 
 
 ## Drops the message in the middle of the screen at once.
@@ -384,6 +384,3 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			start_pressed.emit()
 			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_accept") and _mode == "results":
-		confirm_pressed.emit()
-		get_viewport().set_input_as_handled()

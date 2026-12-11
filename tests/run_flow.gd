@@ -40,6 +40,16 @@ func key(code: Key) -> void:
 	root.push_input(event)
 
 
+func click_result_row(list: Control) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	var local := Vector2(60, (list.focus + 0.5) * list.row_height)
+	event.position = list.get_global_transform_with_canvas() * local
+	event.global_position = event.position
+	root.push_input(event, true)
+
+
 func run() -> void:
 	var game := Main.new()
 	root.add_child(game)
@@ -83,14 +93,15 @@ func run() -> void:
 	check(not game.paused and ui.mode() == "", "B resumes play")
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
-	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
+	check(ui.mode() == "results" and ui._list.items.size() == 5 and ui._list.focus == 4, "results show all four scores and focus the action")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.PLAYING, "A starts the next round")
 	game._on_round_over(ranks)
-	button(JOY_BUTTON_A)
-	check(game.state == Main.MATCH_END, "the target brings up the match winner")
-	button(JOY_BUTTON_A)
-	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
+	key(KEY_ENTER)
+	check(game.state == Main.MATCH_END, "Enter reveals the match winner")
+	await process_frame
+	click_result_row(ui._list)
+	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "clicking the result action returns to the lobby with seats preserved")
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()

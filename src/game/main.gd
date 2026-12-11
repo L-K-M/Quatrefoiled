@@ -310,7 +310,7 @@ func _set_paused(value: bool) -> void:
 	if paused:
 		screens.show_pause(settings)
 	elif state == ROUND_END or state == MATCH_END:
-		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "")
+		_show_standings()
 	else:
 		screens.hide_all()
 
@@ -331,16 +331,21 @@ func _on_round_over(ranks: Array[int]) -> void:
 	var winner: int = ranks.find(1)
 	sfx.play("win", winner, -2.0)
 	_result_heading = "%s TAKES THE ROUND" % Palette.SEAT_NAMES[winner].to_upper()
-	_show_standings("")
+	_show_standings()
 	screens.set_hud("")
 
 
-func _show_standings(hint: String) -> void:
+func _show_standings() -> void:
 	var rows: Array = []
 	for seat: int in contest.standings():
 		var gain: int = Defs.POINTS_BY_RANK[contest.last_ranks[seat]]
 		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]], "%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain]])
-	screens.show_results(_result_heading, contest.target, rows, hint)
+	var action := "Next round"
+	if state == MATCH_END:
+		action = "Return to lobby"
+	elif contest.finished():
+		action = "Show match winner"
+	screens.show_results(_result_heading, contest.target, rows, action)
 
 
 func _after_results() -> void:
@@ -350,7 +355,7 @@ func _after_results() -> void:
 			var champion: int = contest.champion()
 			sfx.play("win", champion, 0.0)
 			_result_heading = "%s WINS THE MATCH" % Palette.SEAT_NAMES[champion].to_upper()
-			_show_standings("Enter or A returns to the lobby")
+			_show_standings()
 		else:
 			state = PLAYING
 			_start_round(false)
@@ -533,10 +538,11 @@ func _process(delta: float) -> void:
 		_update_hud()
 	elif state == ROUND_END:
 		_result_timer -= delta * _speed
+		var countdown := ceili(maxf(_result_timer, 0.0))
 		if contest.finished():
-			screens.set_hint("Enter or A for the result")
+			screens.set_hint("Showing match winner in %d" % countdown)
 		else:
-			screens.set_hint("Next round in %d" % ceili(maxf(_result_timer, 0.0)))
+			screens.set_hint("Next round in %d" % countdown)
 		if _result_timer <= 0.0:
 			_after_results()
 	elif attract and round.state == Round.OVER:
