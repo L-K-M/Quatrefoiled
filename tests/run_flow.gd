@@ -79,8 +79,16 @@ func run() -> void:
 	game._physics_process(1.0 / 60)
 	key(KEY_ESCAPE)
 	check(game.paused and ui.mode() == "pause", "escape pauses play")
+	check(game.fx.paused and game.views[0].paused, "pausing freezes shard and window visual timers")
 	button(JOY_BUTTON_B)
-	check(not game.paused and ui.mode() == "", "B resumes play")
+	check(not game.paused and ui.mode() == "" and not game.fx.paused and not game.views[0].paused, "B resumes play and visuals")
+	var v0 = game.views[0]
+	v0.show_foiled(1, 2)
+	v0._update_foiled(1.0)
+	check(not v0.foiled_label.visible and v0._foiled_from == 2, "banner fade hides FOILED without erasing attribution")
+	v0.hold_foiled()
+	check(v0.foiled_label.visible and v0.foiled_by_label.text == "BY EMERALD", "hold_foiled still attributes a knockout within 2.5 seconds after fade")
+	v0.clear_foiled()
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")

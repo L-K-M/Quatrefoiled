@@ -42,6 +42,8 @@ var attract := true
 var _seed := 1
 var _shake := 0.0
 var _result_timer := 0.0
+var _ko_beat_timer := 0.0
+var _pending_round_ranks: Array[int] = []
 var _attract_timer := 0.0
 var _last_clear := {}
 var _watch: Array = []
@@ -233,9 +235,17 @@ func _on_joy_changed(id: int, connected: bool) -> void:
 
 # ---- flow -----------------------------------------------------------------
 
+func _sync_visual_pause() -> void:
+	fx.paused = paused
+	screens.set_hud_paused(paused)
+	for view in views:
+		view.paused = paused
+
+
 func _enter_title() -> void:
 	state = TITLE
 	paused = false
+	_sync_visual_pause()
 	seats = [null, null, null, null]
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
@@ -246,6 +256,7 @@ func _enter_title() -> void:
 func _enter_lobby() -> void:
 	state = LOBBY
 	paused = false
+	_sync_visual_pause()
 	# A button that opened the lobby must be released before it can join.
 	for d in devices:
 		Devices.poll(d)
@@ -271,6 +282,7 @@ func _start_match() -> void:
 	contest.reset(Settings.TARGETS[settings.target_index])
 	state = PLAYING
 	paused = false
+	_sync_visual_pause()
 	_start_round(false)
 	screens.hide_all()
 
@@ -300,13 +312,17 @@ func _start_round(p_attract: bool) -> void:
 			bots.append(Bot.new(round.players[i], round, settings.bot_level, _seed * 31 + i + 1))
 			score = contest.scores[i]
 		views[i].bind(round.players[i], caption, score)
+		stage.set_foil_state(i, true, 0.0, false)
 		_watch.append([0, 0])
+	_ko_beat_timer = 0.0
+	_pending_round_ranks = []
 
 
 func _set_paused(value: bool) -> void:
 	if state == TITLE or state == LOBBY:
 		return
 	paused = value
+	_sync_visual_pause()
 	if paused:
 		screens.show_pause(settings)
 	elif state == ROUND_END or state == MATCH_END:
@@ -316,10 +332,13 @@ func _set_paused(value: bool) -> void:
 
 
 func _on_round_over(ranks: Array[int]) -> void:
-	for view in views:
-		view.refresh()
-		view.status_label.visible = false
-		view.clear_foiled()
+	_ko_beat_timer = 0.0
+	_pending_round_ranks = []
+	for i in views.size():
+		views[i].refresh()
+		views[i].status_label.visible = false
+		views[i].clear_foiled()
+		stage.set_foil_state(i, ranks[i] == 1, 0.0, ranks[i] == 1)
 	if attract:
 		_attract_timer = 5.0
 		return
@@ -506,6 +525,7 @@ func _on_event(e: Dictionary) -> void:
 				view.refresh()
 			views[e.player].set_out(e.rank)
 			views[e.player].hold_foiled()
+			stage.set_foil_state(e.player, false, 0.0, false)
 			var colors: Array = []
 			var w = round.players[e.player].well
 			for i in Defs.WELL_W * Defs.WELL_H:
@@ -516,19 +536,42 @@ func _on_event(e: Dictionary) -> void:
 				sfx.play("out", e.player)
 				screens.flash_center("%s SHATTERED" % Palette.SEAT_NAMES[e.player].to_upper(), 1.4)
 		"round_over":
-			_on_round_over(e.ranks)
+			if attract:
+				_on_round_over(e.ranks)
+			else:
+				_pending_round_ranks = e.ranks.duplicate()
+				_ko_beat_timer = 1.35
+				var winner: int = e.ranks.find(1)
+				if winner >= 0:
+					stage.set_foil_state(winner, true, 0.0, true)
 
 
 func _process(delta: float) -> void:
 	if round == null:
 		return
 	_frame += 1
-	_shake = move_toward(_shake, 0.0, delta * 2.2)
-	var amount := minf(_shake, 1.5) * 0.012 * settings.shake
-	stage.camera.h_offset = _rng.randf_range(-amount, amount)
-	stage.camera.v_offset = _rng.randf_range(-amount, amount)
+	if not paused:
+		_shake = move_toward(_shake, 0.0, delta * 2.2)
+		if _shake > 0.0:
+			var amount := minf(_shake, 1.5) * 0.012 * settings.shake
+			stage.camera.h_offset = _rng.randf_range(-amount, amount)
+			stage.camera.v_offset = _rng.randf_range(-amount, amount)
+		else:
+			stage.camera.h_offset = 0.0
+			stage.camera.v_offset = 0.0
+		if round.state == Round.PLAYING:
+			for i in 4:
+				var p = round.players[i]
+				if p.alive:
+					var h: int = p.well.max_height()
+					var danger := clampf(float(h - 14) / 5.0, 0.0, 1.0)
+					stage.set_foil_state(i, true, danger, false)
 	if paused:
 		pass
+	elif _ko_beat_timer > 0.0:
+		_ko_beat_timer -= delta * _speed
+		if _ko_beat_timer <= 0.0:
+			_on_round_over(_pending_round_ranks)
 	elif state == PLAYING:
 		_update_hud()
 	elif state == ROUND_END:

@@ -50,6 +50,7 @@ var _foiled_time := 0.0
 var _foiled_span := 1.0
 var _foiled_since := 99.0
 var _foiled_from := -1
+var paused := false
 var _base_position := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
 
@@ -136,16 +137,29 @@ func _label(font: Font, size: int, color: Color) -> Label3D:
 
 
 func _build_labels() -> void:
-	var font: Font = load("res://assets/fonts/Cinzel-VF.ttf")
+	var base_font: FontFile = load("res://assets/fonts/Cinzel-VF.ttf")
+	var font := FontVariation.new()
+	font.base_font = base_font
+	font.variation_opentype = {"wght": 800}
+	font.spacing_glyph = 2
 	var plaque_y := Layout.PLAQUE_Y - Layout.SILL
-	var plaque_z := 0.04 - Layout.GLASS_Z
-	name_label = _label(font, 56, Color(0.95, 0.80, 0.46))
-	name_label.position = Vector3(1.0 - 0.22, plaque_y, plaque_z)
+	var plaque_z := 0.045 - Layout.GLASS_Z
+	name_label = _label(font, 100, Color(0.97, 0.85, 0.56))
+	name_label.pixel_size = 0.0014
+	name_label.outline_size = 14
+	name_label.outline_modulate = Color(0.03, 0.02, 0.01, 0.92)
+	name_label.position = Vector3(1.0, plaque_y, plaque_z)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	score_label = _label(font, 76, Color(1.0, 0.90, 0.62))
-	score_label.position = Vector3(1.0 + 0.5, plaque_y, plaque_z)
+	score_label = _label(font, 132, Color(1.0, 0.93, 0.70))
+	score_label.pixel_size = 0.0014
+	score_label.outline_size = 16
+	score_label.outline_modulate = Color(0.03, 0.02, 0.01, 0.92)
+	score_label.position = Vector3(1.0 + 0.54, plaque_y, plaque_z)
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_label = _label(font, 80, Color(1.0, 0.86, 0.72))
+	status_label = _label(font, 100, Color(1.0, 0.88, 0.74))
+	status_label.pixel_size = 0.0020
+	status_label.outline_size = 16
+	status_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.92)
 	status_label.position = Vector3(1.0, 2.2, 0.2)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_label.visible = false
@@ -174,12 +188,21 @@ func _build_labels() -> void:
 	set_score(0)
 
 
+func _layout_plaque() -> void:
+	var has_score := score_label.text != ""
+	var long_caption := name_label.text.length() > 9
+	name_label.font_size = 86 if (has_score and long_caption) else 100
+	name_label.position.x = 1.0 - 0.16 if has_score else 1.0
+
+
 func set_caption(text: String) -> void:
 	name_label.text = text
+	_layout_plaque()
 
 
 func set_score(points: int) -> void:
 	score_label.text = str(points) if points > 0 else ""
+	_layout_plaque()
 
 
 ## The window has shattered: say where it placed.
@@ -230,11 +253,15 @@ func hold_foiled() -> void:
 	_foiled_time = _foiled_span
 
 
-func clear_foiled() -> void:
+func _hide_foiled_banner() -> void:
 	foiled_label.visible = false
 	foiled_by_label.visible = false
 	_foiled_scrim.visible = false
 	_foiled_time = 0.0
+
+
+func clear_foiled() -> void:
+	_hide_foiled_banner()
 	_foiled_since = 99.0
 	_foiled_from = -1
 
@@ -374,7 +401,7 @@ func _update_projector() -> void:
 
 
 func _process(delta: float) -> void:
-	if player == null:
+	if player == null or paused:
 		return
 	_update_active(delta)
 	_update_flash()
@@ -383,18 +410,20 @@ func _process(delta: float) -> void:
 	_shake = move_toward(_shake, 0.0, delta * 3.0)
 	_update_foiled(delta)
 	_panes_node.position = Vector3(0, -_lift * Layout.CELL, 0)
-	var jolt := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * _shake * shake_scale * 0.02
-	position = _base_position + jolt
+	if _shake > 0.0:
+		var jolt := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * _shake * shake_scale * 0.02
+		position = _base_position + jolt
+	else:
+		position = _base_position
 
 
-## The FOILED announcement settles from a slightly larger size, holds, then fades.
 func _update_foiled(delta: float) -> void:
 	_foiled_since += delta
 	if _foiled_time <= 0.0:
 		return
 	_foiled_time -= delta
 	if _foiled_time <= 0.0:
-		clear_foiled()
+		_hide_foiled_banner()
 		return
 	var t := 1.0 - _foiled_time / _foiled_span
 	var pop := pow(maxf(1.0 - t / 0.16, 0.0), 2.0) * 0.25 * flash_scale
