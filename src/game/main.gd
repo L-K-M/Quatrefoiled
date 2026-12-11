@@ -43,6 +43,8 @@ var attract := true
 
 var _seed := 1
 var _shake := 0.0
+var _lean := 0.0
+var _lean_seat := -1
 var _result_timer := 0.0
 var _standings_delay := 0.0
 var _ko_beat_timer := 0.0
@@ -69,6 +71,7 @@ var _demo := false
 var _menu_shot := ""
 var _debug_tray := 0
 var _debug_foiled := ""
+var _debug_callout := ""
 
 
 func _ready() -> void:
@@ -143,6 +146,19 @@ func _ready() -> void:
 		for item in _debug_foiled.split(","):
 			var parts := item.split(":")
 			views[int(parts[0])].show_foiled(int(parts[1]), int(parts[2]))
+	if _debug_callout != "":
+		# look-dev: seat:sent:combo:target[,seat:sent:combo:target...], attack
+		# callouts above windows and target frames on them, round held still
+		if _speed == 1:
+			_speed = 0
+		for item in _debug_callout.split(","):
+			var parts := item.split(":")
+			var seat := int(parts[0])
+			var text := "+%s" % parts[1]
+			if int(parts[2]) >= 2:
+				text = "CHAIN x%s  %s" % [parts[2], text]
+			views[seat].show_callout(text, Palette.seat_color(seat))
+			views[int(parts[3])].show_target(Palette.seat_color(seat))
 
 
 ## Stops the sound first, so that the audio server has let go of what was
@@ -187,6 +203,8 @@ func _parse_args() -> void:
 			_debug_tray = int(arg.substr(7))
 		elif arg.begins_with("--foiled="):
 			_debug_foiled = arg.substr(9)
+		elif arg.begins_with("--callout="):
+			_debug_callout = arg.substr(10)
 
 
 ## A windowed game opens at 16:9, as large as the screen's free area allows.
@@ -206,6 +224,7 @@ func _apply_settings() -> void:
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
 	stage.apply_quality(settings.quality)
+	stage.flare_scale = 0.35 if settings.reduce_flash else 1.0
 	for view in views:
 		view.apply_quality(settings.quality)
 		view.shake_scale = settings.shake
@@ -533,13 +552,26 @@ func _on_event(e: Dictionary) -> void:
 				fx.deflect(views[e.from].tray_position(round.players[e.from].tray_rows()), color, e.cancelled)
 				if not quiet:
 					sfx.play("deflect", e.from, -8.0)
-			if e.sent > 0 and not quiet:
-				sfx.play("whoosh", e.from, -5.0)
+			if e.sent > 0:
+				var text := "+%d" % e.sent
+				if e.combo >= 2:
+					text = "CHAIN x%d  %s" % [e.combo, text]
+				views[e.from].show_callout(text, color)
+				for s: Array in e.shares:
+					views[s[0]].show_target(color)
+				if e.sent >= 3:
+					stage.flare(0.25 * minf(e.sent, 8))
+				if not quiet:
+					sfx.play("whoosh", e.from, -5.0)
 		"cullet":
 			views[e.player].refresh()
 			views[e.player].jolt(e.rows)
+			stage.flare(0.12 * minf(e.rows, 6))
 			if e.from >= 0:
 				views[e.player].show_foiled(e.rows, e.from)
+				if bots[e.player] == null:
+					_lean_seat = e.player
+					_lean = 1.0
 			_shake += 0.04 * e.rows
 			if not quiet:
 				sfx.play("land", e.player, -4.0 + minf(e.rows, 6) * 0.5)
@@ -549,6 +581,7 @@ func _on_event(e: Dictionary) -> void:
 			for view in views:
 				view.refresh()
 				view.jolt(1)
+			stage.flare(0.3)
 			_shake += 0.2
 			if not quiet:
 				sfx.play("tide", -1, -4.0)
@@ -571,6 +604,7 @@ func _on_event(e: Dictionary) -> void:
 			for i in Defs.WELL_W * Defs.WELL_H:
 				colors.append(Palette.GLASS[w.cells[i]] if w.cells[i] != Defs.EMPTY else Palette.seat_color(e.player) * 0.4)
 			fx.shatter_window(Vector3(Layout.window_x(e.player) - 1.0, Layout.SILL, Layout.GLASS_Z), Layout.CELL, Defs.WELL_W, Defs.WELL_H, colors)
+			stage.flare(1.2)
 			_shake += 0.7
 			if not quiet:
 				sfx.play("out", e.player)
@@ -592,13 +626,13 @@ func _process(delta: float) -> void:
 	_frame += 1
 	if not paused:
 		_shake = move_toward(_shake, 0.0, delta * 2.2)
-		if _shake > 0.0:
-			var amount := minf(_shake, 1.5) * 0.012 * settings.shake
-			stage.camera.h_offset = _rng.randf_range(-amount, amount)
-			stage.camera.v_offset = _rng.randf_range(-amount, amount)
-		else:
-			stage.camera.h_offset = 0.0
-			stage.camera.v_offset = 0.0
+		_lean = move_toward(_lean, 0.0, delta * 1.1)
+		var amount := minf(_shake, 1.5) * 0.012 * settings.shake
+		var lean_x := 0.0
+		if _lean > 0.0 and _lean_seat >= 0:
+			lean_x = Layout.window_x(_lean_seat) * 0.045 * _lean * settings.shake
+		stage.camera.h_offset = lean_x + _rng.randf_range(-amount, amount)
+		stage.camera.v_offset = _rng.randf_range(-amount, amount)
 		if round.state == Round.PLAYING:
 			for i in 4:
 				var p = round.players[i]

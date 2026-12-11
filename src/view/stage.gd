@@ -16,6 +16,9 @@ var _candle_flames: Array[MeshInstance3D] = []
 var _candle_energy: Array[float] = []
 var _foil_materials: Array[ShaderMaterial] = []
 var _foil_states: Array = []
+var _candle_flame_base: Array[Transform3D] = []
+var _flare := 0.0
+var flare_scale := 1.0
 var _time := 0.0
 
 
@@ -48,9 +51,13 @@ func apply_quality(level: int) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_flare = move_toward(_flare, 0.0, delta * 1.4)
+	var boost := _flare * flare_scale
 	for i in _candle_lights.size():
 		var flicker := 0.86 + 0.09 * sin(_time * 7.3 + i * 2.1) + 0.05 * sin(_time * 17.1 + i * 5.3)
-		_candle_lights[i].light_energy = _candle_energy[i] * flicker * (1.0 if candles_enabled else 0.0)
+		_candle_lights[i].light_energy = _candle_energy[i] * (flicker + boost * 1.5) * (1.0 if candles_enabled else 0.0)
+		var s := 1.0 + boost * 0.9
+		_candle_flames[i].transform = Transform3D(_candle_flame_base[i].basis.scaled(Vector3(s, s * (1.0 + boost * 0.7), 1.0)), _candle_flame_base[i].origin)
 	for flame in _candle_flames:
 		flame.visible = candles_enabled
 	for i in _foil_materials.size():
@@ -71,6 +78,11 @@ func _process(delta: float) -> void:
 		else:
 			mat.set_shader_parameter("tint_override", Color(c.r, c.g, c.b, 1.0))
 			mat.set_shader_parameter("backlight", 1.4)
+
+
+## A large volley, a landing or a shattered window makes the candles flare.
+func flare(strength: float) -> void:
+	_flare = minf(_flare + strength, 2.5)
 
 
 func set_foil_state(seat: int, alive: bool, danger: float = 0.0, winner: bool = false) -> void:
@@ -334,6 +346,7 @@ func _build_candles() -> void:
 		flame.visible = candles_enabled
 		add_child(flame)
 		_candle_flames.append(flame)
+		_candle_flame_base.append(flame.transform)
 		var light := OmniLight3D.new()
 		light.position = Vector3(x, 1.64, z)
 		light.light_color = Color(1.0, 0.68, 0.4)
