@@ -95,11 +95,13 @@ func _plan() -> void:
 	var w = player.well
 	var base: PackedInt32Array = w.cells.duplicate()
 	var options: Array = []
+	var tray_threatened: bool = player.tray_rows() >= 3
 	var slots: Array = [0]
 	if rng.randf() < float(cfg.swap):
 		slots.append(1)
 	for slot: int in slots:
 		var g: Dictionary = player.table[slot]
+		var aim_score := _aim(g.color) * float(cfg.aim)
 		var shape: int = g.shape
 		var turns := 2 if shape == Defs.I or shape == Defs.O or shape == Defs.S or shape == Defs.Z else 4
 		for rot in turns:
@@ -109,7 +111,7 @@ func _plan() -> void:
 					continue
 				var sim := base.duplicate()
 				var lines := _set_and_clear(sim, shape, rot, px, py)
-				var score := _evaluate(sim, lines) + _aim(g.color) * float(cfg.aim)
+				var score := _evaluate(sim, lines, tray_threatened) + aim_score
 				options.append([score, slot == 1, rot, px])
 	if options.is_empty():
 		_plan_swap = false
@@ -178,7 +180,7 @@ static func _set_and_clear(cells: PackedInt32Array, shape: int, rot: int, px: in
 	return full.size()
 
 
-func _evaluate(cells: PackedInt32Array, lines: int) -> float:
+static func _evaluate(cells: PackedInt32Array, lines: int, tray_threatened: bool) -> float:
 	var heights := PackedInt32Array()
 	heights.resize(Defs.WELL_W)
 	var holes := 0
@@ -201,7 +203,7 @@ func _evaluate(cells: PackedInt32Array, lines: int) -> float:
 	for x in range(1, Defs.WELL_W):
 		bump += absi(heights[x] - heights[x - 1])
 	var line_value: float = LINE_VALUE[mini(lines, 4)]
-	if (top >= 13 or player.tray_rows() >= 3) and lines == 1:
+	if lines == 1 and (top >= 13 or tray_threatened):
 		line_value = 3.0
 	return line_value - 4.5 * holes - 1.4 * bump - 0.45 * total - 0.9 * top
 
