@@ -250,7 +250,7 @@ func _enter_lobby() -> void:
 	paused = false
 	# A button that opened the lobby must be released before it can join.
 	for d in devices:
-		Devices.poll(d)
+		Devices.flush(d)
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
 	settings.save()
@@ -308,6 +308,11 @@ func _start_round(p_attract: bool) -> void:
 func _set_paused(value: bool) -> void:
 	if state == TITLE or state == LOBBY:
 		return
+	if paused and not value:
+		# the button that closed the menu (Space or A on Resume, B) is not
+		# also a press in the game
+		for d in devices:
+			Devices.flush(d)
 	paused = value
 	if paused:
 		screens.show_pause(settings)

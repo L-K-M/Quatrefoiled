@@ -638,6 +638,50 @@ func test_tap_latch() -> void:
 	Devices.note(devices, a_button)
 	Devices.poll(pad)
 	check(pad.pad.hard and pad.pad.rot_cw and pad.join_pressed, "gamepad taps are latched for their own pad")
+	# Two taps before a tick turn twice, on two ticks; flush forgets them all.
+	Devices.note(devices, key_event(KEY_W))
+	Devices.note(devices, key_event(KEY_W))
+	Devices.poll(a)
+	var first: bool = a.pad.rot_cw
+	Devices.poll(a)
+	var second: bool = a.pad.rot_cw
+	Devices.poll(a)
+	check(first and second and not a.pad.rot_cw, "two taps before a tick are two turns, one per tick")
+	for i in 5:
+		Devices.note(devices, key_event(KEY_SPACE))
+	Devices.flush(a)
+	Devices.poll(a)
+	check(not a.pad.hard and a._tapped.is_empty(), "flush forgets every latched press")
+	# Trigger presses are latched too, once per press past the press point.
+	var rt := InputEventJoypadMotion.new()
+	rt.device = 7
+	rt.axis = JOY_AXIS_TRIGGER_RIGHT
+	for v in [0.9, 0.0]:
+		rt.axis_value = v
+		Devices.note(devices, rt)
+	Devices.poll(pad)
+	check(pad.pad.hard, "a right-trigger tap let go before the tick still drops")
+	for v in [0.9, 0.55, 0.9]:
+		rt.axis_value = v
+		Devices.note(devices, rt)
+	Devices.poll(pad)
+	var once: bool = pad.pad.hard
+	Devices.poll(pad)
+	check(once and not pad.pad.hard, "a trigger wavering near its press point presses once")
+	var lt := InputEventJoypadMotion.new()
+	lt.device = 8
+	lt.axis = JOY_AXIS_TRIGGER_LEFT
+	lt.axis_value = 1.0
+	Devices.note(devices, lt)
+	Devices.poll(pad)
+	check(not pad.pad.swap, "another gamepad's trigger is not this pad's")
+	lt.device = 7
+	lt.axis_value = 0.0
+	Devices.note(devices, lt)
+	lt.axis_value = 1.0
+	Devices.note(devices, lt)
+	Devices.poll(pad)
+	check(pad.pad.swap and pad.back_pressed, "a left-trigger tap swaps")
 
 
 func test_determinism() -> void:

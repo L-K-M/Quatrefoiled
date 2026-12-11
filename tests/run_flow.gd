@@ -84,6 +84,10 @@ func run() -> void:
 	check(game.paused and ui.mode() == "pause", "escape pauses play")
 	button(JOY_BUTTON_B)
 	check(not game.paused and ui.mode() == "", "B resumes play")
+	key(KEY_ESCAPE)
+	key(KEY_SPACE)
+	game._physics_process(1.0 / 60)
+	check(not game.paused and not keyboard.pad.hard, "Space on Resume resumes without dropping Keyboard A's piece")
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")

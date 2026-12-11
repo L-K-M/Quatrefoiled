@@ -47,7 +47,8 @@ class Device:
 	var pause_pressed := false      # one-shot: Start or P (Esc is left to the menus)
 	var _prev := {}
 	var _stick := 0
-	var _tapped := {}             # one-shot buttons pressed since the last poll
+	var _tapped := {}             # one-shot buttons pressed and not yet reported, with how often
+	var _triggers := {}           # which triggers are past their press point
 
 
 static func make_keyboard(layout: int) -> Device:
@@ -94,10 +95,11 @@ static func _button(d: Device, button: int) -> bool:
 	return Input.is_joy_button_pressed(d.id, button)
 
 
-## Remembers the one-shot game buttons an input event presses, so that the
-## next poll() reports them even if they were let go before it: a tap that
-## falls between two ticks, or inside a hitch where several ticks run on one
-## input snapshot, still turns, drops or swaps. Fed by TapLatch.
+## Remembers the one-shot game buttons an input event presses, so that
+## poll() reports them even if they were let go before it: a tap that falls
+## between two ticks, or inside a hitch where several ticks run on one input
+## snapshot, still turns, drops or swaps. Two presses before a tick are
+## reported on two ticks. Fed by TapLatch.
 static func note(devices: Array, event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key != null:
@@ -107,14 +109,29 @@ static func note(devices: Array, event: InputEvent) -> void:
 			if d.kind != KEYBOARD:
 				continue
 			match d.keys.find(key.physical_keycode):
-				CW: d._tapped["cw"] = true
-				CCW: d._tapped["ccw"] = true
+				CW: _tap(d, "cw")
+				CCW: _tap(d, "ccw")
 				HARD:
-					d._tapped["hard"] = true
-					d._tapped["join"] = true
-				SWAP: d._tapped["swap"] = true
+					_tap(d, "hard")
+					_tap(d, "join")
+				SWAP: _tap(d, "swap")
 			if key.physical_keycode == KEY_P:
-				d._tapped["pause"] = true
+				_tap(d, "pause")
+		return
+	var motion := event as InputEventJoypadMotion
+	if motion != null:
+		if motion.axis != JOY_AXIS_TRIGGER_RIGHT and motion.axis != JOY_AXIS_TRIGGER_LEFT:
+			return
+		for d: Device in devices:
+			if d.kind != GAMEPAD or d.id != motion.device:
+				continue
+			# a press past 0.6, let go below 0.4, so a trigger resting near
+			# the press point does not chatter
+			if motion.axis_value > 0.6 and not d._triggers.get(motion.axis, false):
+				d._triggers[motion.axis] = true
+				_tap(d, "hard" if motion.axis == JOY_AXIS_TRIGGER_RIGHT else "swap")
+			elif motion.axis_value < 0.4:
+				d._triggers[motion.axis] = false
 		return
 	var button := event as InputEventJoypadButton
 	if button == null or not button.pressed:
@@ -124,13 +141,37 @@ static func note(devices: Array, event: InputEvent) -> void:
 			continue
 		match button.button_index:
 			JOY_BUTTON_A:
-				d._tapped["cw"] = true
-				d._tapped["join"] = true
-			JOY_BUTTON_RIGHT_SHOULDER: d._tapped["cw"] = true
-			JOY_BUTTON_B, JOY_BUTTON_LEFT_SHOULDER: d._tapped["ccw"] = true
-			JOY_BUTTON_X, JOY_BUTTON_DPAD_UP: d._tapped["hard"] = true
-			JOY_BUTTON_Y: d._tapped["swap"] = true
-			JOY_BUTTON_START: d._tapped["pause"] = true
+				_tap(d, "cw")
+				_tap(d, "join")
+			JOY_BUTTON_RIGHT_SHOULDER: _tap(d, "cw")
+			JOY_BUTTON_B, JOY_BUTTON_LEFT_SHOULDER: _tap(d, "ccw")
+			JOY_BUTTON_X, JOY_BUTTON_DPAD_UP: _tap(d, "hard")
+			JOY_BUTTON_Y: _tap(d, "swap")
+			JOY_BUTTON_START: _tap(d, "pause")
+
+
+## At most three presses of one button wait for their ticks.
+static func _tap(d: Device, action: String) -> void:
+	d._tapped[action] = mini(int(d._tapped.get(action, 0)) + 1, 3)
+
+
+## Takes one latched press of `action`, if there is one.
+static func _take(d: Device, action: String) -> bool:
+	var n: int = d._tapped.get(action, 0)
+	if n <= 0:
+		return false
+	if n == 1:
+		d._tapped.erase(action)
+	else:
+		d._tapped[action] = n - 1
+	return true
+
+
+## Reads the device and forgets every press so far, for the moments when a
+## button that worked a menu must not also reach the game.
+static func flush(d: Device) -> void:
+	poll(d)
+	d._tapped.clear()
 
 
 ## Reads the device. Call once per game tick: the one-shot flags are true
@@ -178,13 +219,12 @@ static func poll(d: Device) -> void:
 	d.pad.left = left
 	d.pad.right = right
 	d.pad.soft = soft
-	var tapped: Dictionary = d._tapped
-	d.pad.rot_cw = (cw and not was.get("cw", false)) or tapped.has("cw")
-	d.pad.rot_ccw = (ccw and not was.get("ccw", false)) or tapped.has("ccw")
-	d.pad.hard = (hard and not was.get("hard", false)) or tapped.has("hard")
-	d.pad.swap = (swap and not was.get("swap", false)) or tapped.has("swap")
-	d.join_pressed = (join and not was.get("join", false)) or tapped.has("join")
+	# a latched press is taken first, so a press still held fires only once
+	d.pad.rot_cw = _take(d, "cw") or (cw and not was.get("cw", false))
+	d.pad.rot_ccw = _take(d, "ccw") or (ccw and not was.get("ccw", false))
+	d.pad.hard = _take(d, "hard") or (hard and not was.get("hard", false))
+	d.pad.swap = _take(d, "swap") or (swap and not was.get("swap", false))
+	d.join_pressed = _take(d, "join") or (join and not was.get("join", false))
 	d.back_pressed = d.pad.swap
-	d.pause_pressed = (pause and not was.get("pause", false)) or tapped.has("pause")
+	d.pause_pressed = _take(d, "pause") or (pause and not was.get("pause", false))
 	d._prev = now
-	d._tapped = {}
