@@ -224,9 +224,7 @@ func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
 	_open("lobby", 0.5)
 	_list.accept_enabled = false
 	_heading.text = "TAKE A SEAT"
-	_sub.text = "Join with %s, %s, %s, %s or gamepad A. Use Swap to leave your seat." % [
-		Devices.join_label(0), Devices.join_label(1), Devices.join_label(2), Devices.join_label(3),
-	]
+	_sub.text = _lobby_sub()
 	_seat_rows = []
 	for i in 4:
 		_seat_rows.append(_list.add_text("%s window" % Palette.SEAT_NAMES[i], _seat_text(i)))
@@ -235,6 +233,13 @@ func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
 	_start_row = _list.add_action(_start_label(), func(): start_pressed.emit())
 	_list.focus = _skill_row
 	_hint.text = ready_hint
+
+
+## Read from the keyboard layout each time, like the seat help in the hint.
+func _lobby_sub() -> String:
+	return "Join with %s, %s, %s, %s or gamepad A. Use Swap to leave your seat." % [
+		Devices.join_label(0), Devices.join_label(1), Devices.join_label(2), Devices.join_label(3),
+	]
 
 
 func _start_label() -> String:
@@ -252,6 +257,7 @@ func refresh_lobby(ready_hint: String) -> void:
 	for i in 4:
 		_list.set_text(_seat_rows[i], _seat_text(i))
 	_list.set_label(_start_row, _start_label())
+	_sub.text = _lobby_sub()
 	_hint.text = ready_hint
 
 
