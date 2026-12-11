@@ -3,6 +3,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/run_flow.gd
 
 const Main = preload("res://src/game/main.gd")
+const Round = preload("res://src/core/round.gd")
 const Settings = preload("res://src/game/settings.gd")
 const OptionList = preload("res://src/ui/option_list.gd")
 const Devices = preload("res://src/game/devices.gd")
@@ -12,6 +13,21 @@ class MemorySettings extends Settings:
 
 	func save() -> void:
 		saves += 1
+
+
+## Records the effects the game asks for, so audio behaviour can be checked
+## without a sound device.
+class SoundLog extends Node:
+	var played: Array[String] = []
+
+	func play(sound: String, _seat: int = -1, _volume_db: float = 0.0, _pitch: float = 1.0) -> void:
+		played.append(sound)
+
+	func set_volumes(_master: float, _effects: float, _music: float) -> void:
+		pass
+
+	func stop_all() -> void:
+		pass
 
 var failed := 0
 var checks := 0
@@ -342,6 +358,31 @@ func run() -> void:
 	for p in sfx._hall:
 		middle = middle or p.stream == sfx._streams["count"]
 	check(middle, "the count-in plays in the middle of the hall")
+
+	# A screen with a single focusable row must not chirp when Up or Down
+	# wraps onto the row it is already on.
+	var moves := [0]
+	ui._list.moved.connect(func(_index): moves[0] += 1)
+	ui.show_help("title")
+	button(JOY_BUTTON_DPAD_DOWN)
+	check(moves[0] == 0, "a lone focusable row does not emit moved")
+
+	# A piece that has just spawned must not read as a move and click.
+	var real_sfx = game.sfx
+	var log := SoundLog.new()
+	game.sfx = log
+	ui.sfx = log
+	game._start_round(false)
+	game.round.state = Round.PLAYING
+	game._step_round()
+	check(not log.played.has("tick") and not log.played.has("turn"), "a fresh piece makes no move sound (got %s)" % [log.played])
+	game.seats[0].pad.right = true
+	game._step_round()
+	game.seats[0].pad.right = false
+	check(log.played.has("tick"), "a real move still clicks (got %s)" % [log.played])
+	game.sfx = real_sfx
+	ui.sfx = real_sfx
+	log.free()
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()

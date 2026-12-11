@@ -111,6 +111,7 @@ func _ready() -> void:
 	post.material = post_material
 	layer.add_child(post)
 	screens = Screens.new()
+	screens.sfx = sfx
 	layer.add_child(screens)
 	screens.title_pressed.connect(_enter_title)
 	screens.play_pressed.connect(_enter_lobby)
@@ -469,10 +470,10 @@ func _start_round(p_attract: bool) -> void:
 			bots.append(Bot.new(round.players[i], round, settings.bot_level, _seed * 31 + i + 1))
 			score = contest.scores[i]
 		views[i].bind(round.players[i], caption, score)
-		stage.set_foil_state(i, true, 0.0, false)
-		_watch.append([0, 0])
-	_ko_beat_timer = 0.0
-	_pending_round_ranks = []
+		# Seed the move watcher with the piece already on the table, so the first
+		# tick of a round does not read as a move and click.
+		var w = round.players[i].well
+		_watch.append([w.px, w.rot, round.players[i].pieces, w.pid])
 
 
 func _set_paused(value: bool) -> void:
@@ -625,6 +626,8 @@ func _step_round() -> void:
 
 
 ## Clicks for a human player's moves and the sound of a piece being set.
+## `pid` identifies the piece in play: a spawn or a swap changes it, so those
+## ticks never masquerade as a move.
 func _sounds_of_play() -> void:
 	if attract:
 		return
@@ -633,17 +636,17 @@ func _sounds_of_play() -> void:
 			continue
 		var p = round.players[i]
 		var w = p.well
-		var seen: Array = _watch[i]
-		if w.has_piece and p.clear_timer == 0:
+		var seen: Array = _watch[i]      # [px, rot, pieces, pid]
+		var fresh: bool = w.pid != seen[3]
+		if w.has_piece and p.clear_timer == 0 and not fresh:
 			if w.rot != seen[1]:
 				sfx.play("turn", i, -14.0)
 			elif w.px != seen[0]:
 				sfx.play("tick", i, -17.0)
 		seen[0] = w.px
 		seen[1] = w.rot
-		if seen.size() < 3:
-			seen.append(p.pieces)
-		elif p.pieces != seen[2]:
+		seen[3] = w.pid
+		if p.pieces != seen[2]:
 			seen[2] = p.pieces
 			if p.pieces > 0:
 				sfx.play("drop" if seats[i].pad.hard else "set", i, -9.0)

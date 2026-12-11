@@ -6,6 +6,7 @@ extends Control
 
 signal activated(index: int)
 signal changed(index: int)
+signal moved(index: int)
 
 const CONFIRM_SECONDS := 3.0
 
@@ -123,6 +124,7 @@ func _set_focus(index: int) -> void:
 		_cancel_confirm()
 	focus = index
 	queue_redraw()
+	moved.emit(focus)
 
 
 func _focusable(index: int) -> bool:
