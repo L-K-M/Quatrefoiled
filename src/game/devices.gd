@@ -93,9 +93,10 @@ static func _button(d: Device, button: int) -> bool:
 	return Input.is_joy_button_pressed(d.id, button)
 
 
-## Reads the device. Call once per game tick: the one-shot flags are true
-## only on the tick the button went down.
-static func poll(d: Device) -> void:
+const SOLO_HELP := "Arrows or WASD move   ·   Up / W / X turn   ·   Z / Q turn back   ·   Space drop   ·   Shift / C / E swap"
+
+
+static func poll(d: Device, solo_keyboard: bool = false) -> void:
 	var left := false
 	var right := false
 	var soft := false
@@ -113,6 +114,14 @@ static func poll(d: Device) -> void:
 		ccw = Input.is_physical_key_pressed(d.keys[CCW])
 		hard = Input.is_physical_key_pressed(d.keys[HARD])
 		swap = Input.is_physical_key_pressed(d.keys[SWAP])
+		if solo_keyboard:
+			left = left or Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A)
+			right = right or Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D)
+			soft = soft or Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S)
+			cw = cw or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_X)
+			ccw = ccw or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_COMMA)
+			hard = hard or Input.is_physical_key_pressed(KEY_SPACE)
+			swap = swap or Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_C) or Input.is_physical_key_pressed(KEY_E)
 		join = hard
 		pause = Input.is_physical_key_pressed(KEY_P)
 	else:
