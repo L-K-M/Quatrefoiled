@@ -4,6 +4,7 @@ extends SceneTree
 
 const Main = preload("res://src/game/main.gd")
 const Settings = preload("res://src/game/settings.gd")
+const Devices = preload("res://src/game/devices.gd")
 
 class MemorySettings extends Settings:
 	func save() -> void:
@@ -68,6 +69,30 @@ func run() -> void:
 	game._on_joy_changed(23, true)
 	check(game.seats[0] == keyboard, "connecting a gamepad preserves an occupied keyboard")
 	var controller = game.devices.back()
+	check(controller.title == "Gamepad 1", "a newly connected pad takes the lowest free number")
+	game._on_joy_changed(23, true)
+	var count_23 := 0
+	for d in game.devices:
+		if d.kind == Devices.GAMEPAD and d.id == 23:
+			count_23 += 1
+	check(count_23 == 1, "a duplicate connect event is ignored")
+	game._on_joy_changed(30, true)
+	var pad_30 = null
+	for d in game.devices:
+		if d.kind == Devices.GAMEPAD and d.id == 30:
+			pad_30 = d
+	check(pad_30 != null and pad_30.title == "Gamepad 2", "the next pad takes the next free number")
+	game._on_joy_changed(23, false)
+	game._on_joy_changed(24, true)
+	var pad_24 = null
+	for d in game.devices:
+		if d.kind == Devices.GAMEPAD and d.id == 24:
+			pad_24 = d
+	check(pad_24 != null and pad_24.title == "Gamepad 1", "a reconnected pad reuses the lowest free number")
+	game._on_joy_changed(24, false)
+	game._on_joy_changed(30, false)
+	game._on_joy_changed(23, true)
+	controller = game.devices.back()
 	controller.join_pressed = true
 	game._lobby_input()
 	controller.join_pressed = false

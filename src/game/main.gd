@@ -214,7 +214,10 @@ func _on_settings_changed() -> void:
 
 func _on_joy_changed(id: int, connected: bool) -> void:
 	if connected:
-		devices.append(Devices.make_gamepad(id))
+		for d in devices:
+			if d.kind == Devices.GAMEPAD and d.id == id:
+				return
+		devices.append(Devices.make_gamepad(id, Devices.next_pad_number(devices)))
 		return
 	for d in devices:
 		if d.kind != Devices.GAMEPAD or d.id != id:
@@ -260,7 +263,12 @@ func _lobby_hint() -> String:
 	var lines: Array[String] = []
 	for d in seats:
 		if d != null:
-			lines.append("%s:  %s" % [d.title, d.help])
+			var label: String = d.title
+			if d.kind == Devices.GAMEPAD:
+				var joy_name := Input.get_joy_name(d.id)
+				if joy_name != "":
+					label = "%s (%s)" % [d.title, joy_name]
+			lines.append("%s:  %s" % [label, d.help])
 	lines.append("Enter or Start begins the match   ·   Esc or B goes back")
 	return "\n".join(lines)
 
