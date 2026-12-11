@@ -347,7 +347,9 @@ func _update_table() -> void:
 				table.set_instance_transform(index, HIDDEN)
 				continue
 			var c: Vector2i = cells[k]
-			var offset := Vector3((c.x + 0.5 - centre.x) * Layout.CELL * s, -(c.y + 0.5 - centre.y) * Layout.CELL * s, 0.0)
+			# The pane quad spans 0..1 from its origin, so the origin sits half a
+			# cell below and left of the cell's centre.
+			var offset := Vector3((c.x - centre.x) * Layout.CELL * s, -(c.y + 1.0 - centre.y) * Layout.CELL * s, 0.0)
 			table.set_instance_transform(index, Transform3D(Basis().scaled(Vector3(s, s, 1.0)), anchor + offset))
 			table.set_instance_custom_data(index, Color(g.color, 500 + slot, _piece_flags(cells, k), c.y * Defs.WELL_W + c.x))
 
