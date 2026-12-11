@@ -22,6 +22,7 @@ const ROUND_END := 3
 const MATCH_END := 4
 const BOT_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 const COUNT_TICKS := 60
+const CHOOSE_HINT := "Arrows choose   ·   Enter or A confirms"
 
 var settings: Settings
 var stage: Node3D
@@ -310,7 +311,7 @@ func _set_paused(value: bool) -> void:
 	if paused:
 		screens.show_pause(settings)
 	elif state == ROUND_END or state == MATCH_END:
-		_show_standings("Arrows choose   ·   Enter or A confirms" if state == MATCH_END else "")
+		_show_standings(CHOOSE_HINT if state == MATCH_END else "")
 	else:
 		screens.hide_all()
 
@@ -356,7 +357,7 @@ func _after_results() -> void:
 			var champion: int = contest.champion()
 			sfx.play("win", champion, 0.0)
 			_result_heading = "%s WINS THE MATCH" % Palette.SEAT_NAMES[champion].to_upper()
-			_show_standings("Arrows choose   ·   Enter or A confirms")
+			_show_standings(CHOOSE_HINT)
 		else:
 			state = PLAYING
 			_start_round(false)
