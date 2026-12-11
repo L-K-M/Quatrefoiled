@@ -41,15 +41,16 @@ Bots fill the remaining windows. Start with all four seats empty to watch a bot 
 
 Menus: arrows or D-pad, Enter or A to confirm, Esc or B to go back. In the
 lobby, Enter or Start begins the match. Esc, P or Start pauses a match. F11
-toggles fullscreen.
+toggles fullscreen (windowed or fullscreen).
 
 Four people on one keyboard depends on the keyboard: many report only a few
 keys at once, so gamepads are the reliable way to play with four.
 
 ## Settings
 
-Volume, effects, music, quality (Low to Ultra), fullscreen, screen shake,
-reduced flashing and stronger glass marks. They are kept in
+Volume, effects, music, quality (Low to Ultra), window mode (windowed,
+borderless, fullscreen), vsync, frame cap, screen shake, reduced flashing,
+stronger glass marks and rumble. They are kept in
 `user://quatrefoiled.cfg`. Strong glass marks give each colour of glass its own
 pattern, so the four can be told apart without relying on hue.
 

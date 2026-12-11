@@ -222,7 +222,7 @@ func _parse_args() -> void:
 func _fit_window() -> void:
 	if Engine.is_embedded_in_editor():
 		return
-	if settings.fullscreen:
+	if settings.window_mode == 2:
 		get_window().min_size = MIN_WINDOW
 		return
 	var free := DisplayServer.screen_get_usable_rect()
@@ -255,7 +255,7 @@ func _fit_window() -> void:
 				settled = true
 				break
 			last = now
-		if not settled or _quitting or settings.fullscreen or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		if not settled or _quitting or settings.window_mode == 2 or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 			return
 	# The free area has to hold the title bar and borders too. The position
 	# set is that of the content, which sits inset from the window's corner.
@@ -297,11 +297,17 @@ func _no_room(free: Rect2i) -> bool:
 
 func _apply_settings() -> void:
 	sfx.set_volumes(settings.master, settings.effects, settings.music)
-	# Only full screen is a setting; a zoomed or resized window stays as it is.
-	var mode := DisplayServer.window_get_mode()
-	var full := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
-	if settings.fullscreen != full:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.window_mode == 2 else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != mode:
+		DisplayServer.window_set_mode(mode)
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, settings.window_mode == 1)
+	if settings.window_mode == 1:
+		# a borderless window has no frame to move or resize it, so fill the screen
+		var free := DisplayServer.screen_get_usable_rect()
+		DisplayServer.window_set_position(free.position)
+		DisplayServer.window_set_size(free.size)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = Settings.FPS_CAPS[settings.fps_cap]
 	stage.apply_quality(settings.quality)
 	stage.flare_scale = 0.35 if settings.reduce_flash else 1.0
 	for view in views:
@@ -777,8 +783,8 @@ func _update_hud() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_F11:
-			settings.fullscreen = not settings.fullscreen
-			screens.sync_fullscreen(settings.fullscreen)
+			settings.window_mode = 0 if settings.window_mode == 2 else 2
+			screens.sync_window_mode(settings.window_mode)
 			_on_settings_changed()
 		elif event.physical_keycode == KEY_ESCAPE and (screens.mode() == "" or screens.mode() == "results") and state in [PLAYING, ROUND_END, MATCH_END]:
 			_set_paused(true)

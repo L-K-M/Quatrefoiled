@@ -71,7 +71,7 @@ func run() -> void:
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_A)
-	check(ui.mode() == "settings" and ui._list.items.size() == 9, "settings opens from the title with a gamepad")
+	check(ui.mode() == "settings" and ui._list.items.size() == 11, "settings opens from the title with a gamepad")
 	button(JOY_BUTTON_B)
 	check(ui.mode() == "title", "B returns from settings")
 	button(JOY_BUTTON_A)
