@@ -77,7 +77,7 @@ func setup(p_seat: int) -> void:
 	var table_material: ShaderMaterial = base.duplicate()
 	table_material.set_shader_parameter("clip_above", 1000.0)
 	table_material.set_shader_parameter("clip_below", -1000.0)
-	table_material.set_shader_parameter("backlight", 1.5)
+	table_material.set_shader_parameter("backlight", 2.2)
 	table = _multimesh(8, table_material).multimesh
 	_glass_materials = [base, active_material, table_material]
 	var ghost_material := ShaderMaterial.new()
@@ -340,7 +340,7 @@ func _update_table() -> void:
 			miny = mini(miny, c.y)
 			maxy = maxi(maxy, c.y)
 		var centre := Vector2((minx + maxx + 1) * 0.5, (miny + maxy + 1) * 0.5)
-		var anchor := Vector3(1.0 + (-0.4 if slot == 0 else 0.4), Defs.WELL_H * Layout.CELL + Layout.TABLE_Y, 0.0)
+		var anchor := Vector3(1.0 + (-0.45 if slot == 0 else 0.45), Defs.WELL_H * Layout.CELL + Layout.TABLE_Y, 0.0)
 		for k in 4:
 			var index := slot * 4 + k
 			if not show:

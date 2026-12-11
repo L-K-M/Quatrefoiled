@@ -23,7 +23,7 @@ const CAMERA_H_FOV := 51.6         # horizontal field of view at 16:9
 const CAMERA_NEAR := 0.3
 const CAMERA_FAR := 80.0
 
-const TABLE_SCALE := 0.6           # next pieces are shown reduced in the arch
+const TABLE_SCALE := 0.78          # next pieces are shown reduced in the arch
 const TABLE_Y := 0.27               # above the springing line
 const FOIL_Y := 0.9                 # the quatrefoil that carries the glazier's colour, above the springing line
 const FOIL_R := 0.3
