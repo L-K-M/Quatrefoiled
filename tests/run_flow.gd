@@ -89,8 +89,10 @@ func run() -> void:
 	game._on_round_over(ranks)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
+	check(ui._list.items.size() == 6, "the match result offers rematch and back to lobby")
+	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_A)
-	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
+	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "back to lobby returns with seats preserved")
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()

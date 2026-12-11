@@ -310,7 +310,7 @@ func _set_paused(value: bool) -> void:
 	if paused:
 		screens.show_pause(settings)
 	elif state == ROUND_END or state == MATCH_END:
-		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "")
+		_show_standings("Arrows choose   ·   Enter or A confirms" if state == MATCH_END else "")
 	else:
 		screens.hide_all()
 
@@ -340,7 +340,13 @@ func _show_standings(hint: String) -> void:
 	for seat: int in contest.standings():
 		var gain: int = Defs.POINTS_BY_RANK[contest.last_ranks[seat]]
 		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]], "%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain]])
-	screens.show_results(_result_heading, contest.target, rows, hint)
+	var actions: Array = []
+	if state == MATCH_END:
+		actions = [
+			{"label": "Rematch", "action": func(): _start_match()},
+			{"label": "Back to lobby", "action": func(): _enter_lobby()},
+		]
+	screens.show_results(_result_heading, contest.target, rows, hint, actions)
 
 
 func _after_results() -> void:
@@ -350,7 +356,7 @@ func _after_results() -> void:
 			var champion: int = contest.champion()
 			sfx.play("win", champion, 0.0)
 			_result_heading = "%s WINS THE MATCH" % Palette.SEAT_NAMES[champion].to_upper()
-			_show_standings("Enter or A returns to the lobby")
+			_show_standings("Arrows choose   ·   Enter or A confirms")
 		else:
 			state = PLAYING
 			_start_round(false)

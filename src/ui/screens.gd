@@ -297,18 +297,29 @@ func show_pause(settings: RefCounted) -> void:
 	_heading.text = "PAUSED"
 	_sub.text = ""
 	_list.add_action("Resume", func(): resume_pressed.emit())
+	_list.add_action("How to play", func(): show_help("pause"))
 	_list.add_action("Restart match", func(): restart_pressed.emit())
 	_list.add_action("Settings", func(): show_settings(_settings, "pause"))
 	_list.add_action("Leave match", func(): leave_pressed.emit())
 	_hint.text = "Esc, B or Start to resume"
 
 
-func show_results(heading: String, target: int, rows: Array, hint: String) -> void:
+## `actions` is an optional list of {label, action} for a results screen the
+## player chooses from; with none, the screen is read-only and confirms on
+## the confirm button.
+func show_results(heading: String, target: int, rows: Array, hint: String, actions: Array = []) -> void:
 	_open("results", 0.55)
 	_heading.text = heading
 	_sub.text = "Match standings   ·   First to %d" % target
 	for row: Array in rows:
 		_list.add_text(row[0], row[1])
+	# With no actions the screen is read-only and confirms on the confirm
+	# button; with actions the list takes the confirm button instead.
+	if not actions.is_empty():
+		_list.set_process_unhandled_input(true)
+		for a: Dictionary in actions:
+			_list.add_action(a.label, a.action)
+		_list.focus = rows.size()
 	_hint.text = hint
 
 
