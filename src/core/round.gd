@@ -107,7 +107,9 @@ func resolve_volley(p, total: int, color: int, lines: int, spotless: bool) -> vo
 	var cancelled: int = p.cancel_pending(total)
 	var sent := total - cancelled
 	if lines == 1:
-		sent = maxi(0, sent - Defs.SINGLE_STAYS_HOME)
+		# A single's own point never flies, but it is the first to break a
+		# waiting row; only what it did not break is held back.
+		sent = maxi(0, sent - maxi(0, Defs.SINGLE_STAYS_HOME - cancelled))
 	p.deflected += cancelled
 	p.sent += sent
 	var shares: Array = []            # [seat, rows] for each window that receives cullet
