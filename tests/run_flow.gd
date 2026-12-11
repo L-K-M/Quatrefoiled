@@ -91,6 +91,18 @@ func run() -> void:
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
+	game._on_lobby_seat_clicked(2)
+	check(game.seats[2] != null and game.views[2].name_label.text == game.seats[2].title.to_upper(), "clicking an open seat claims that window and updates its plaque")
+	game._on_lobby_seat_clicked(2)
+	check(game.seats[2] == null, "clicking an occupied seat releases it back to a bot")
+	var saved_hint: String = ui._hint.text
+	game._open_settings_shortcut()
+	check(ui.mode() == "settings", "settings shortcut opens settings from lobby")
+	button(JOY_BUTTON_B)
+	check(ui.mode() == "lobby" and ui._hint.text == saved_hint, "returning from settings to lobby preserves the lobby hint")
+	game._start_match()
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(game.paused and ui.mode() == "pause", "losing window focus auto-pauses an active match with a human player")
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()

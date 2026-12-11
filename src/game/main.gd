@@ -103,6 +103,8 @@ func _ready() -> void:
 	screens.leave_pressed.connect(_enter_lobby)
 	screens.settings_changed.connect(_on_settings_changed)
 	screens.confirm_pressed.connect(_after_results)
+	screens.rematch_pressed.connect(_on_rematch_pressed)
+	screens.seat_clicked.connect(_on_lobby_seat_clicked)
 	for i in 4:
 		var view := WindowView.new()
 		add_child(view)
@@ -111,6 +113,7 @@ func _ready() -> void:
 	devices = Devices.scan()
 	Devices.bind_menu_buttons()
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	_setup_native_menu()
 	_start_round(true)
 	_apply_settings()
 	_fit_window()
@@ -227,11 +230,160 @@ func _on_joy_changed(id: int, connected: bool) -> void:
 				bots[seat] = Bot.new(round.players[seat], round, settings.bot_level, _seed * 31 + seat + 1)
 				views[seat].set_caption("BOT  %s" % BOT_NAMES[settings.bot_level])
 			if state == LOBBY:
+				_sync_lobby_plaques()
 				screens.refresh_lobby(_lobby_hint())
 		return
 
 
 # ---- flow -----------------------------------------------------------------
+
+func _setup_native_menu() -> void:
+	if OS.get_name() != "macOS" or DisplayServer.get_name() == "headless":
+		return
+	if not Engine.has_singleton("NativeMenu") or not NativeMenu.has_feature(NativeMenu.FEATURE_GLOBAL_MENU):
+		return
+	var bar := MenuBar.new()
+	bar.prefer_global_menu = true
+	bar.size = Vector2.ZERO
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bar)
+
+	var game_menu := PopupMenu.new()
+	game_menu.name = "Game"
+	game_menu.add_item("Lobby", 1, KEY_MASK_META | KEY_L)
+	game_menu.add_item("Pause / Resume", 2, KEY_MASK_META | KEY_P)
+	game_menu.add_item("Restart Match", 3, KEY_MASK_META | KEY_R)
+	game_menu.add_separator()
+	game_menu.add_item("Settings…", 4, KEY_MASK_META | KEY_COMMA)
+	game_menu.id_pressed.connect(_on_game_menu)
+	bar.add_child(game_menu)
+
+	var view_menu := PopupMenu.new()
+	view_menu.name = "View"
+	view_menu.add_item("Toggle Full Screen", 1, KEY_MASK_META | KEY_MASK_CTRL | KEY_F)
+	view_menu.id_pressed.connect(_on_view_menu)
+	bar.add_child(view_menu)
+
+	var help_menu := PopupMenu.new()
+	help_menu.name = "Help"
+	help_menu.add_item("How to Play", 1, KEY_MASK_META | KEY_SLASH)
+	help_menu.id_pressed.connect(_on_help_menu)
+	bar.add_child(help_menu)
+
+
+func _on_game_menu(id: int) -> void:
+	match id:
+		1:
+			_enter_lobby()
+		2:
+			_toggle_pause_shortcut()
+		3:
+			_restart_shortcut()
+		4:
+			_open_settings_shortcut()
+
+
+func _on_view_menu(id: int) -> void:
+	if id == 1:
+		_toggle_fullscreen()
+
+
+func _on_help_menu(id: int) -> void:
+	if id == 1:
+		_open_help_shortcut()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if state == PLAYING and not paused and _has_human_player():
+			_set_paused(true)
+
+
+func _has_human_player() -> bool:
+	for s in seats:
+		if s != null:
+			return true
+	return false
+
+
+func _keyboard_seat_count() -> int:
+	var n := 0
+	for s in seats:
+		if s != null and s.kind == Devices.KEYBOARD:
+			n += 1
+	return n
+
+
+func _toggle_fullscreen() -> void:
+	settings.fullscreen = not settings.fullscreen
+	screens.sync_fullscreen(settings.fullscreen)
+	_on_settings_changed()
+
+
+func _toggle_pause_shortcut() -> void:
+	if state in [PLAYING, ROUND_END, MATCH_END]:
+		_set_paused(not paused)
+
+
+func _restart_shortcut() -> void:
+	if state in [PLAYING, ROUND_END, MATCH_END]:
+		_start_match()
+
+
+func _open_settings_shortcut() -> void:
+	if screens.mode() == "settings":
+		return
+	if state == TITLE:
+		screens.show_settings(settings, "title")
+	elif state == LOBBY:
+		screens.show_settings(settings, "lobby")
+	elif state in [PLAYING, ROUND_END, MATCH_END]:
+		if not paused:
+			_set_paused(true)
+		screens.show_settings(settings, "pause")
+
+
+func _open_help_shortcut() -> void:
+	if screens.mode() == "help":
+		return
+	if state == TITLE:
+		screens.show_help("title")
+	elif state == LOBBY:
+		screens.show_help("lobby")
+	elif state in [PLAYING, ROUND_END, MATCH_END]:
+		if not paused:
+			_set_paused(true)
+		screens.show_help("pause")
+
+
+func _sync_lobby_plaques() -> void:
+	if state != LOBBY:
+		return
+	for i in 4:
+		var caption: String = seats[i].title.to_upper() if seats[i] != null else "BOT  %s" % BOT_NAMES[settings.bot_level]
+		views[i].set_caption(caption)
+
+
+func _on_lobby_seat_clicked(seat: int) -> void:
+	if state != LOBBY or seat < 0 or seat >= 4:
+		return
+	if seats[seat] != null:
+		seats[seat] = null
+		sfx.play("ui_back")
+	else:
+		for d in devices:
+			if not seats.has(d):
+				seats[seat] = d
+				sfx.play("ui_ok")
+				break
+	_sync_lobby_plaques()
+	screens.refresh_lobby(_lobby_hint())
+
+
+func _on_rematch_pressed() -> void:
+	if state == MATCH_END:
+		_start_match()
+
 
 func _enter_title() -> void:
 	state = TITLE
@@ -239,6 +391,9 @@ func _enter_title() -> void:
 	seats = [null, null, null, null]
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
+	else:
+		for i in 4:
+			views[i].set_caption(Palette.SEAT_NAMES[i].to_upper())
 	screens.show_title(settings)
 	screens.set_hud("")
 
@@ -246,22 +401,26 @@ func _enter_title() -> void:
 func _enter_lobby() -> void:
 	state = LOBBY
 	paused = false
-	# A button that opened the lobby must be released before it can join.
 	for d in devices:
 		Devices.poll(d)
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
 	settings.save()
+	_sync_lobby_plaques()
 	screens.show_lobby(settings, seats, _lobby_hint())
 	screens.set_hud("")
 
 
 func _lobby_hint() -> String:
 	var lines: Array[String] = []
+	var kb_count := _keyboard_seat_count()
 	for d in seats:
 		if d != null:
-			lines.append("%s:  %s" % [d.title, d.help])
-	lines.append("Enter or Start begins the match   ·   Esc or B goes back")
+			if d.kind == Devices.KEYBOARD and kb_count == 1:
+				lines.append("Keyboard (Solo):  %s" % Devices.SOLO_HELP)
+			else:
+				lines.append("%s:  %s" % [d.title, d.help])
+	lines.append("Enter or Start begins the match   ·   Swap leaves seat   ·   Esc or B goes back")
 	return "\n".join(lines)
 
 
@@ -339,7 +498,15 @@ func _show_standings(hint: String) -> void:
 	var rows: Array = []
 	for seat: int in contest.standings():
 		var gain: int = Defs.POINTS_BY_RANK[contest.last_ranks[seat]]
-		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]], "%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain]])
+		var p = round.players[seat]
+		var stats := "%d %s (+%d)   ·   %dL  %dS" % [
+			contest.scores[seat],
+			"pt" if contest.scores[seat] == 1 else "pts",
+			gain,
+			p.lines,
+			p.sent,
+		]
+		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]], stats, seat])
 	screens.show_results(_result_heading, contest.target, rows, hint)
 
 
@@ -350,7 +517,7 @@ func _after_results() -> void:
 			var champion: int = contest.champion()
 			sfx.play("win", champion, 0.0)
 			_result_heading = "%s WINS THE MATCH" % Palette.SEAT_NAMES[champion].to_upper()
-			_show_standings("Enter or A returns to the lobby")
+			_show_standings("Enter or A for lobby   ·   R for rematch")
 		else:
 			state = PLAYING
 			_start_round(false)
@@ -359,13 +526,12 @@ func _after_results() -> void:
 		_enter_lobby()
 
 
-# ---- the game loop ----------------------------------------------------------
-
 func _physics_process(_delta: float) -> void:
 	if round == null:
 		return
+	var solo_kb := state == PLAYING and _keyboard_seat_count() == 1
 	for d in devices:
-		Devices.poll(d)
+		Devices.poll(d, solo_kb and seats.has(d))
 	if state == LOBBY:
 		_lobby_input()
 	elif state == PLAYING or state == ROUND_END or state == MATCH_END:
@@ -399,6 +565,7 @@ func _lobby_input() -> void:
 			_start_match()
 			return
 	if changed:
+		_sync_lobby_plaques()
 		screens.refresh_lobby(_lobby_hint())
 
 
@@ -564,19 +731,34 @@ func _update_hud() -> void:
 			sfx.play("count")
 			screens.flash_center(str(n), 0.9)
 	var first := Defs.TIDE_START_TICKS + Defs.TIDE_FIRST_GAP_TICKS
-	var tide := "THE TIDE IS RISING"
+	var tide := "TIDE WAVE %d" % maxi(round.tide_count, 1)
+	var urgent := true
 	if round.play_ticks < first:
 		var left := ceili((first - round.play_ticks) / 60.0)
 		tide = "TIDE IN %d:%02d" % [left / 60, left % 60]
-	screens.set_hud("ROUND %d      FIRST TO %d      %s" % [contest.rounds_played + 1, contest.target, tide])
+		urgent = left <= 10
+	screens.set_hud_parts("ROUND %d" % (contest.rounds_played + 1), "FIRST TO %d" % contest.target, tide, urgent)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_F11:
-			settings.fullscreen = not settings.fullscreen
-			screens.sync_fullscreen(settings.fullscreen)
-			_on_settings_changed()
+		var is_fullscreen_key: bool = (
+			event.physical_keycode == KEY_F11
+			or (event.physical_keycode == KEY_F and event.meta_pressed and event.ctrl_pressed)
+			or (event.physical_keycode == KEY_ENTER and event.alt_pressed)
+		)
+		if is_fullscreen_key:
+			_toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+		elif event.physical_keycode == KEY_COMMA and event.meta_pressed:
+			_open_settings_shortcut()
+			get_viewport().set_input_as_handled()
+		elif event.physical_keycode == KEY_P and event.meta_pressed:
+			_toggle_pause_shortcut()
+			get_viewport().set_input_as_handled()
+		elif event.physical_keycode == KEY_R and event.meta_pressed:
+			_restart_shortcut()
+			get_viewport().set_input_as_handled()
 		elif event.physical_keycode == KEY_ESCAPE and (screens.mode() == "" or screens.mode() == "results") and state in [PLAYING, ROUND_END, MATCH_END]:
 			_set_paused(true)
 			get_viewport().set_input_as_handled()
@@ -592,6 +774,7 @@ func _show_menu_shot() -> void:
 			_enter_lobby()
 			seats[0] = devices[0]
 			seats[2] = devices[4] if devices.size() > 4 else null
+			_sync_lobby_plaques()
 			screens.refresh_lobby(_lobby_hint())
 		"help":
 			_enter_title()
