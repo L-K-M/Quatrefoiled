@@ -60,6 +60,7 @@ var _count_shown := 0
 var _background := false
 var _focus_fps := 0
 var _pointer_idle := 0.0
+var _mode_settle: Timer
 var _tide_shown := false
 var _result_heading := ""
 var _final_foiled := ""
@@ -130,6 +131,12 @@ func _ready() -> void:
 	_start_round(true)
 	_apply_settings()
 	_fit_window()
+	_mode_settle = Timer.new()
+	_mode_settle.one_shot = true
+	_mode_settle.wait_time = 0.5
+	_mode_settle.timeout.connect(_sync_fullscreen_setting)
+	add_child(_mode_settle)
+	get_window().size_changed.connect(_on_window_size_changed)
 	if _demo:
 		_start_match()
 	else:
@@ -320,6 +327,28 @@ func _apply_settings() -> void:
 
 func _on_settings_changed() -> void:
 	_apply_settings()
+	settings.save()
+
+
+## macOS reports a window's new size before its new mode while it goes in
+## or out of full screen, so the mode is compared once the window has
+## settled.
+func _on_window_size_changed() -> void:
+	_mode_settle.start()
+
+
+## The window went full screen (or left it) by other means, such as the
+## green button: keep the Fullscreen setting in step with it.
+func _sync_fullscreen_setting() -> void:
+	if settings == null:
+		return
+	var mode := DisplayServer.window_get_mode()
+	var fullscreen := mode in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	if fullscreen == (settings.window_mode == 2):
+		return
+	settings.window_mode = 2 if fullscreen else 0
+	if screens != null:
+		screens.sync_window_mode(settings.window_mode)
 	settings.save()
 
 
@@ -779,6 +808,29 @@ func _update_hud() -> void:
 		var left := ceili((first - round.play_ticks) / 60.0)
 		tide = "TIDE IN %d:%02d" % [left / 60, left % 60]
 	screens.set_hud("ROUND %d      FIRST TO %d      %s" % [contest.rounds_played + 1, contest.target, tide])
+
+
+## F11, or the Mac full-screen shortcuts Control-Command-F and Command-Return.
+func _is_fullscreen_key(event: InputEventKey) -> bool:
+	if event.physical_keycode == KEY_F11:
+		return true
+	if not event.meta_pressed:
+		return false
+	return event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] or (event.ctrl_pressed and event.physical_keycode == KEY_F)
+
+
+func _toggle_fullscreen() -> void:
+	settings.window_mode = 0 if settings.window_mode == 2 else 2
+	screens.sync_window_mode(settings.window_mode)
+	_on_settings_changed()
+
+
+## Taken as a shortcut, before the menus, which would read Command-Return
+## as Enter.
+func _shortcut_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and _is_fullscreen_key(event):
+		_toggle_fullscreen()
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:

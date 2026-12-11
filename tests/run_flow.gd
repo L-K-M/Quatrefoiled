@@ -7,8 +7,10 @@ const Settings = preload("res://src/game/settings.gd")
 const OptionList = preload("res://src/ui/option_list.gd")
 
 class MemorySettings extends Settings:
+	var saves := 0
+
 	func save() -> void:
-		pass
+		saves += 1
 
 var failed := 0
 var checks := 0
@@ -33,10 +35,13 @@ func button(index: JoyButton) -> void:
 	root.push_input(event)
 
 
-func key(code: Key) -> void:
+func key(code: Key, ctrl := false, meta := false, echo := false) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = code
 	event.keycode = code
+	event.ctrl_pressed = ctrl
+	event.meta_pressed = meta
+	event.echo = echo
 	event.pressed = true
 	root.push_input(event)
 
@@ -72,6 +77,25 @@ func run() -> void:
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_A)
 	check(ui.mode() == "settings" and ui._list.items.size() == 12, "settings opens from the title with a gamepad")
+	key(KEY_ENTER, false, true)
+	check(game.settings.window_mode == 2 and ui._list.option_value(ui._window_mode_row) == 2, "Command-Return turns fullscreen on")
+	key(KEY_F, true, true)
+	check(game.settings.window_mode == 0 and ui._list.option_value(ui._window_mode_row) == 0, "Control-Command-F turns fullscreen off")
+	key(KEY_F11)
+	check(game.settings.window_mode == 2 and ui._list.option_value(ui._window_mode_row) == 2, "F11 turns fullscreen on")
+	key(KEY_F)
+	key(KEY_F, true)
+	key(KEY_F, false, true)
+	key(KEY_F11, false, false, true)
+	check(game.settings.window_mode == 2, "plain F, half a chord and key echo do not toggle fullscreen")
+	var saves: int = (game.settings as MemorySettings).saves
+	game.get_window().size_changed.emit()
+	check(game.settings.window_mode == 2 and game._mode_settle.time_left > 0.0, "a size change waits for the window to settle")
+	game._mode_settle.stop()
+	game._mode_settle.timeout.emit()
+	check(game.settings.window_mode == 0 and ui._list.option_value(ui._window_mode_row) == 0 and game.settings.saves == saves + 1, "the settled window's mode updates the setting and saves")
+	game._mode_settle.timeout.emit()
+	check(game.settings.window_mode == 0 and game.settings.saves == saves + 1, "a matching mode does not save again")
 	button(JOY_BUTTON_B)
 	check(ui.mode() == "title", "B returns from settings")
 	button(JOY_BUTTON_A)
