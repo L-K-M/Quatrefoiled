@@ -5,6 +5,7 @@ extends Node3D
 const Layout = preload("res://src/view/layout.gd")
 const MeshKit = preload("res://src/view/mesh_kit.gd")
 const Palette = preload("res://src/view/palette.gd")
+const Settings = preload("res://src/game/settings.gd")
 const Textures = preload("res://src/view/textures.gd")
 
 var camera: Camera3D
@@ -14,6 +15,7 @@ var _quad: ArrayMesh
 var _candle_lights: Array[OmniLight3D] = []
 var _candle_energy: Array[float] = []
 var _time := 0.0
+var _render_choice := 0
 
 
 func _ready() -> void:
@@ -24,6 +26,29 @@ func _ready() -> void:
 	_build_floor()
 	_build_dressing()
 	_build_candles()
+	get_window().dpi_changed.connect(_on_dpi_changed)
+
+
+## The hall can be drawn at a lower resolution and scaled up to the window,
+## with MetalFX on a Mac and AMD FSR elsewhere; the menus stay sharp.
+## choice indexes Settings.RENDER_SCALES; Auto is worked out again when the
+## window moves to a screen with a different scale.
+func apply_render_scale(choice: int) -> void:
+	_render_choice = choice
+	var fraction := Settings.render_fraction(choice)
+	var viewport := get_viewport()
+	viewport.scaling_3d_scale = fraction
+	if fraction >= 1.0:
+		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	elif RenderingServer.get_current_rendering_driver_name() == "metal":
+		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_SPATIAL
+	else:
+		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+
+
+func _on_dpi_changed() -> void:
+	if _render_choice == 0:
+		apply_render_scale(0)
 
 
 ## 0 low, 1 medium, 2 high, 3 ultra. Low keeps the glass, the candles and

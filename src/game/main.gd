@@ -200,6 +200,8 @@ func _apply_settings() -> void:
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
 	stage.apply_quality(settings.quality)
+	stage.apply_render_scale(settings.render_scale)
+	Engine.max_fps = [0, 60, 30][settings.frame_rate]
 	for view in views:
 		view.apply_quality(settings.quality)
 		view.shake_scale = settings.shake

@@ -2,6 +2,7 @@ extends Control
 ## Everything drawn over the hall: the title, the lobby, help, settings,
 ## the pause menu, results, and the few words of the in-game HUD.
 
+const Settings = preload("res://src/game/settings.gd")
 const OptionList = preload("res://src/ui/option_list.gd")
 const Palette = preload("res://src/view/palette.gd")
 
@@ -278,6 +279,10 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Effects", steps, int(round(settings.effects * 10.0)))
 	_list.add_option("Music", steps, int(round(settings.music * 10.0)))
 	_list.add_option("Quality", ["Low", "Medium", "High", "Ultra"], settings.quality)
+	var scales := Array(Settings.RENDER_SCALES).duplicate()
+	scales[0] = "Auto (%d%%)" % roundi(Settings.render_fraction(0) * 100.0)
+	_list.add_option("Render scale", scales, settings.render_scale)
+	_list.add_option("Frame rate", Array(Settings.FRAME_RATES), settings.frame_rate)
 	_fullscreen_row = _list.add_option("Fullscreen", ["Off", "On"], 1 if settings.fullscreen else 0)
 	_list.add_option("Screen shake", ["Off", "Gentle", "Full"], int(round(settings.shake * 2.0)))
 	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
@@ -360,10 +365,12 @@ func _on_changed(index: int) -> void:
 		1: s.effects = _list.option_value(index) / 10.0
 		2: s.music = _list.option_value(index) / 10.0
 		3: s.quality = _list.option_value(index)
-		4: s.fullscreen = _list.option_value(index) == 1
-		5: s.shake = _list.option_value(index) / 2.0
-		6: s.reduce_flash = _list.option_value(index) == 1
-		7: s.strong_marks = _list.option_value(index) == 1
+		4: s.render_scale = _list.option_value(index)
+		5: s.frame_rate = _list.option_value(index)
+		6: s.fullscreen = _list.option_value(index) == 1
+		7: s.shake = _list.option_value(index) / 2.0
+		8: s.reduce_flash = _list.option_value(index) == 1
+		9: s.strong_marks = _list.option_value(index) == 1
 	settings_changed.emit()
 
 

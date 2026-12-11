@@ -3,18 +3,31 @@ extends RefCounted
 
 const PATH := "user://quatrefoiled.cfg"
 const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
+const RENDER_SCALES: Array[String] = ["Auto", "100%", "75%", "50%"]
+const FRAME_RATES: Array[String] = ["Match display", "60 fps", "30 fps"]
 const TARGETS: Array[int] = [5, 10, 15]
 
 var master := 0.8
 var effects := 0.9
 var music := 0.5
 var quality := 2
+var render_scale := 0           # an index into RENDER_SCALES
+var frame_rate := 0             # an index into FRAME_RATES
 var fullscreen := false
 var shake := 1.0
 var reduce_flash := false
 var strong_marks := false
 var bot_level := 1
 var target_index := 1
+
+
+## The share of the window's resolution the hall is drawn at for a
+## RENDER_SCALES choice. Auto is 60% on a Retina screen, a little above its
+## point resolution, and full size elsewhere.
+static func render_fraction(choice: int) -> float:
+	if choice == 0:
+		return 0.6 if DisplayServer.screen_get_scale() >= 1.5 else 1.0
+	return [1.0, 1.0, 0.75, 0.5][choice]
 
 
 ## Reads the saved settings. Returns false when there are none yet.
@@ -26,6 +39,8 @@ func load_file() -> bool:
 	effects = clampf(cfg.get_value("audio", "effects", effects), 0.0, 1.0)
 	music = clampf(cfg.get_value("audio", "music", music), 0.0, 1.0)
 	quality = clampi(int(cfg.get_value("video", "quality", quality)), 0, 3)
+	render_scale = clampi(int(cfg.get_value("video", "render_scale", render_scale)), 0, RENDER_SCALES.size() - 1)
+	frame_rate = clampi(int(cfg.get_value("video", "frame_rate", frame_rate)), 0, FRAME_RATES.size() - 1)
 	fullscreen = cfg.get_value("video", "fullscreen", fullscreen)
 	shake = clampf(cfg.get_value("video", "shake", shake), 0.0, 1.0)
 	reduce_flash = cfg.get_value("access", "reduce_flash", reduce_flash)
@@ -41,6 +56,8 @@ func save() -> void:
 	cfg.set_value("audio", "effects", effects)
 	cfg.set_value("audio", "music", music)
 	cfg.set_value("video", "quality", quality)
+	cfg.set_value("video", "render_scale", render_scale)
+	cfg.set_value("video", "frame_rate", frame_rate)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("video", "shake", shake)
 	cfg.set_value("access", "reduce_flash", reduce_flash)
