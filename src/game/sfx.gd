@@ -18,7 +18,7 @@ const PAD_CHORDS: Array = [
 ]
 
 var _streams := {}
-var _voices: Array = []          # [seat][voice] of AudioStreamPlayer3D
+var _voices: Array = []          # [seat][voice] of AudioStreamPlayer3D; row SEATS is the hall centre
 var _next := 0
 var _pads: Array = []            # one looping AudioStreamPlayer per chord
 var _pad_streams: Array = []
@@ -36,7 +36,7 @@ func _ready() -> void:
 		player.volume_db = -60.0
 		add_child(player)
 		_pads.append(player)
-	for seat in SEATS:
+	for seat in SEATS + 1:
 		var row: Array = []
 		for v in VOICES:
 			var player := AudioStreamPlayer3D.new()
@@ -45,7 +45,9 @@ func _ready() -> void:
 			player.max_distance = 60.0
 			player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 			player.panning_strength = 0.8
-			player.position = Vector3((seat - 1.5) * 3.3, 3.0, 0.5)
+			# row SEATS is not a window: it sits in the middle of the hall, for
+			# the countdown, GO and the tide
+			player.position = Vector3((seat - 1.5) * 3.3, 3.0, 0.5) if seat < SEATS else Vector3(0.0, 3.0, 0.5)
 			add_child(player)
 			row.append(player)
 		_voices.append(row)
@@ -228,7 +230,7 @@ func play(sound: String, seat: int = -1, volume_db: float = 0.0, pitch: float = 
 	var stream: AudioStreamWAV = _streams.get(sound)
 	if stream == null:
 		return
-	var row: Array = _voices[clampi(seat, 0, SEATS - 1)]
+	var row: Array = _voices[SEATS if seat < 0 else clampi(seat, 0, SEATS - 1)]
 	var player: AudioStreamPlayer3D = row[_next]
 	_next = (_next + 1) % VOICES
 	player.stream = stream
