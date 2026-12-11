@@ -26,6 +26,11 @@ var _hud_center: Label
 var _mark: Control
 var _center_time := 0.0
 var _mode := ""
+# When the results screen last opened. Confirms are ignored for a moment after
+# that, so a player still pressing drop (Space) or turn (A) as a round ends
+# does not skip the standings, or the champion.
+var _results_since := 0
+const RESULTS_GRACE_MS := 600
 var _return_to := ""
 var _settings: RefCounted
 var _display: Font
@@ -305,6 +310,7 @@ func show_pause(settings: RefCounted) -> void:
 
 func show_results(heading: String, target: int, rows: Array, hint: String) -> void:
 	_open("results", 0.55)
+	_results_since = Time.get_ticks_msec()
 	_heading.text = heading
 	_sub.text = "Match standings   ·   First to %d" % target
 	for row: Array in rows:
@@ -385,5 +391,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			start_pressed.emit()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _mode == "results":
-		confirm_pressed.emit()
 		get_viewport().set_input_as_handled()
+		if Time.get_ticks_msec() - _results_since >= RESULTS_GRACE_MS:
+			confirm_pressed.emit()

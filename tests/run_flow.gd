@@ -40,6 +40,13 @@ func key(code: Key) -> void:
 	root.push_input(event)
 
 
+## Waits this long in real time: headless frames can run ahead of the clock.
+func wall_clock(ms: int) -> void:
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < ms:
+		await process_frame
+
+
 func run() -> void:
 	var game := Main.new()
 	root.add_child(game)
@@ -84,11 +91,18 @@ func run() -> void:
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
+	key(KEY_SPACE)
+	button(JOY_BUTTON_A)
+	check(game.state == Main.ROUND_END and ui.mode() == "results", "a drop or turn pressed as the round ends does not skip the standings")
+	await wall_clock(650)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.PLAYING, "A starts the next round")
 	game._on_round_over(ranks)
+	await wall_clock(650)
 	button(JOY_BUTTON_A)
-	check(game.state == Main.MATCH_END, "the target brings up the match winner")
+	key(KEY_SPACE)
+	check(game.state == Main.MATCH_END and ui.mode() == "results", "a double press brings up the match winner and stays there")
+	await wall_clock(650)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
 	game.sfx.stop_all()
