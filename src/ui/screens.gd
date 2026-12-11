@@ -2,9 +2,9 @@ extends Control
 ## Everything drawn over the hall: the title, the lobby, help, settings,
 ## the pause menu, results, and the few words of the in-game HUD.
 
+const Settings = preload("res://src/game/settings.gd")
 const OptionList = preload("res://src/ui/option_list.gd")
 const Palette = preload("res://src/view/palette.gd")
-const Settings = preload("res://src/game/settings.gd")
 
 signal title_pressed
 signal play_pressed
@@ -45,6 +45,7 @@ var _skill_row := 0
 var _target_row := 0
 var _start_row := 0
 var _window_mode_row := 0
+var _scale_row := 0
 
 ## Four glass foils in the four seat colours, leaded together: the game's mark.
 class FoilMark extends Control:
@@ -75,6 +76,7 @@ At 1:06 the tide starts lifting every stack. The last window standing wins the r
 
 
 func _ready() -> void:
+	get_window().dpi_changed.connect(_on_dpi_changed)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	offset_left = 0.0
 	offset_top = 0.0
@@ -306,11 +308,27 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_window_mode_row = _list.add_option("Window mode", Settings.WINDOW_MODES, settings.window_mode)
 	_list.add_option("Vsync", ["Off", "On"], 1 if settings.vsync else 0)
 	_list.add_option("FPS cap", Settings.FPS_NAMES, settings.fps_cap)
+	var scales := Array(Settings.RENDER_SCALES).duplicate()
+	scales[0] = _auto_scale_label()
+	_scale_row = _list.add_option("Render scale", scales, settings.render_scale)
 	_list.add_option("Screen shake", ["Off", "Gentle", "Full"], int(round(settings.shake * 2.0)))
 	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
 	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
 	_list.add_action("Back", func(): _go_back())
 	_hint.text = "Left and right change a setting   Esc or B goes back"
+
+
+## What Auto resolves to on the screen the window is on now.
+func _auto_scale_label() -> String:
+	return "Auto (%d%%)" % roundi(Settings.render_fraction(0) * 100.0)
+
+
+## The window moved to a screen with another scale: Settings, if open, shows
+## what Auto now means there.
+func _on_dpi_changed() -> void:
+	if _mode == "settings":
+		_list.items[_scale_row].values[0] = _auto_scale_label()
+		_list.queue_redraw()
 
 
 func sync_window_mode(mode: int) -> void:
@@ -421,9 +439,10 @@ func _on_changed(index: int) -> void:
 		4: s.window_mode = _list.option_value(index)
 		5: s.vsync = _list.option_value(index) == 1
 		6: s.fps_cap = _list.option_value(index)
-		7: s.shake = _list.option_value(index) / 2.0
-		8: s.reduce_flash = _list.option_value(index) == 1
-		9: s.strong_marks = _list.option_value(index) == 1
+		7: s.render_scale = _list.option_value(index)
+		8: s.shake = _list.option_value(index) / 2.0
+		9: s.reduce_flash = _list.option_value(index) == 1
+		10: s.strong_marks = _list.option_value(index) == 1
 	settings_changed.emit()
 
 

@@ -49,9 +49,12 @@ keys at once, so gamepads are the reliable way to play with four.
 ## Settings
 
 Volume, effects, music, quality (Low to Ultra), window mode (windowed,
-borderless, fullscreen), vsync, frame cap, screen shake, reduced flashing,
-stronger glass marks and rumble. They are kept in
-`user://quatrefoiled.cfg`. Strong glass marks give each colour of glass its own
+borderless, fullscreen), vsync, frame cap, render scale, screen shake,
+reduced flashing, stronger glass marks and rumble. They are kept in
+`user://quatrefoiled.cfg`. Render scale draws the hall at 100%, 75% or
+50% of the window's resolution and scales it up (MetalFX on a Mac, FSR
+elsewhere) while the menus stay sharp; Auto is 60% on a Retina screen and full
+size on a 1x screen. Strong glass marks give each colour of glass its own
 pattern, so the four can be told apart without relying on hue.
 
 ## Project layout

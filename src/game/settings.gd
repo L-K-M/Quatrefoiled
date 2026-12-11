@@ -3,6 +3,8 @@ extends RefCounted
 
 const PATH := "user://quatrefoiled.cfg"
 const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
+const RENDER_SCALES: Array[String] = ["Auto", "100%", "75%", "50%"]
+const FRAME_RATES: Array[String] = ["Match display", "60 fps", "30 fps"]
 const TARGETS: Array[int] = [5, 10, 15]
 const WINDOW_MODES: Array[String] = ["Windowed", "Borderless", "Fullscreen"]
 const FPS_CAPS: Array[int] = [60, 120, 0]
@@ -15,11 +17,30 @@ var quality := 2
 var window_mode := 0           # 0 windowed, 1 borderless, 2 fullscreen
 var vsync := true
 var fps_cap := 1               # index into FPS_CAPS
+var render_scale := 0           # an index into RENDER_SCALES
 var shake := 1.0
 var reduce_flash := false
 var strong_marks := false
 var bot_level := 1
 var target_index := 1
+
+
+## The share of the window's resolution the hall is drawn at for a
+## RENDER_SCALES choice. Auto is 60% on a Retina screen, a little above its
+## point resolution, and full size elsewhere.
+static func render_fraction(choice: int) -> float:
+	if choice == 0:
+		return auto_fraction(DisplayServer.screen_get_scale())
+	return [1.0, 1.0, 0.75, 0.5][choice]
+
+
+## Auto for a screen scale: 60% of a 2x backing resolution, but never below
+## the point resolution, so a 150% screen is drawn at two thirds; 1x and
+## anything below 1.5x at full size.
+static func auto_fraction(screen_scale: float) -> float:
+	if screen_scale < 1.5:
+		return 1.0
+	return maxf(0.6, 1.0 / screen_scale)
 
 
 ## Reads the saved settings. Returns false when there are none yet.
@@ -37,6 +58,7 @@ func load_file() -> bool:
 		window_mode = 2
 	vsync = cfg.get_value("video", "vsync", vsync)
 	fps_cap = clampi(int(cfg.get_value("video", "fps_cap", fps_cap)), 0, 2)
+	render_scale = clampi(int(cfg.get_value("video", "render_scale", render_scale)), 0, RENDER_SCALES.size() - 1)
 	shake = clampf(cfg.get_value("video", "shake", shake), 0.0, 1.0)
 	reduce_flash = cfg.get_value("access", "reduce_flash", reduce_flash)
 	strong_marks = cfg.get_value("access", "strong_marks", strong_marks)
@@ -54,6 +76,7 @@ func save() -> void:
 	cfg.set_value("video", "window_mode", window_mode)
 	cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("video", "fps_cap", fps_cap)
+	cfg.set_value("video", "render_scale", render_scale)
 	cfg.set_value("video", "shake", shake)
 	cfg.set_value("access", "reduce_flash", reduce_flash)
 	cfg.set_value("access", "strong_marks", strong_marks)

@@ -71,7 +71,7 @@ func run() -> void:
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_A)
-	check(ui.mode() == "settings" and ui._list.items.size() == 11, "settings opens from the title with a gamepad")
+	check(ui.mode() == "settings" and ui._list.items.size() == 12, "settings opens from the title with a gamepad")
 	button(JOY_BUTTON_B)
 	check(ui.mode() == "title", "B returns from settings")
 	button(JOY_BUTTON_A)
@@ -107,6 +107,19 @@ func run() -> void:
 	game._on_joy_changed(23, false)
 	check(game.seats[0] == keyboard and game.bots[0] == null, "disconnect preserves the other human")
 	check(game.seats[1] == null and game.bots[1] != null, "a bot takes over the disconnected seat")
+	game.settings.render_scale = 3
+	game.settings.fps_cap = 0
+	game._apply_settings()
+	check(game.get_viewport().scaling_3d_scale == 0.5 and Engine.max_fps == 60, "the render scale and frame cap reach the viewport")
+	game.settings.render_scale = 0
+	game.settings.fps_cap = 2
+	game._apply_settings()
+	check(game.get_viewport().scaling_3d_scale == Settings.render_fraction(0) and Engine.max_fps == 0, "Auto and Unlimited put them back")
+	ui.show_settings(game.settings, "pause")
+	ui._list.items[ui._scale_row].values[0] = "Auto (stale)"
+	ui.get_window().dpi_changed.emit()
+	check(ui._list.items[ui._scale_row].values[0] == "Auto (%d%%)" % roundi(Settings.render_fraction(0) * 100.0), "open Settings show what Auto means on a new screen")
+	ui.hide_all()
 	game._physics_process(1.0 / 60)
 	var fps_before := Engine.max_fps
 	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)

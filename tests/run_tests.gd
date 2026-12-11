@@ -23,6 +23,7 @@ func check(cond: bool, what: String) -> void:
 func _initialize() -> void:
 	test_shapes()
 	test_kick_tables_srs()
+	test_auto_render_scale()
 	test_spawn_and_kicks()
 	test_rows_and_cullet()
 	test_fair_draws_and_opening_palettes()
@@ -85,6 +86,13 @@ func trays_except(r: Round, skip: Array) -> int:
 		if not skip.has(p.index):
 			n += p.tray_rows()
 	return n
+
+
+func test_auto_render_scale() -> void:
+	var Settings = load("res://src/game/settings.gd")
+	check(Settings.auto_fraction(1.0) == 1.0 and Settings.auto_fraction(1.25) == 1.0, "Auto draws a 1x screen at full size")
+	check(Settings.auto_fraction(2.0) == 0.6 and Settings.auto_fraction(3.0) == 0.6, "Auto draws a Retina screen at 60%")
+	check(is_equal_approx(Settings.auto_fraction(1.5), 2.0 / 3.0) and Settings.auto_fraction(1.75) * 1.75 >= 1.0, "Auto never goes below the point resolution")
 
 
 func test_shapes() -> void:

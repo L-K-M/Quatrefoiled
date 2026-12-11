@@ -310,6 +310,7 @@ func _apply_settings() -> void:
 	Engine.max_fps = Settings.FPS_CAPS[settings.fps_cap]
 	stage.apply_quality(settings.quality)
 	stage.flare_scale = 0.35 if settings.reduce_flash else 1.0
+	stage.apply_render_scale(settings.render_scale)
 	for view in views:
 		view.apply_quality(settings.quality)
 		view.shake_scale = settings.shake
