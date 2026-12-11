@@ -19,6 +19,7 @@ var _dim: ColorRect
 var _heading: Label
 var _sub: Label
 var _body: Label
+var _settings_plate: Panel
 var _list: OptionList
 var _hint: Label
 var _hud_top: Label
@@ -117,6 +118,16 @@ func _ready() -> void:
 	_place(_mark, Control.PRESET_CENTER_TOP, -28, 298, 28, 354)
 	_mark.visible = false
 
+	_settings_plate = Panel.new()
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(0.075, 0.070, 0.065)
+	plate.border_color = Color(0.31, 0.26, 0.18)
+	plate.set_border_width_all(2)
+	_settings_plate.add_theme_stylebox_override("panel", plate)
+	_settings_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_settings_plate.hide()
+	_place(_settings_plate, Control.PRESET_CENTER, -354, -186, 354, 296)
+
 	_list = OptionList.new()
 	_list.font = _text
 	_list.font_size = 32
@@ -178,6 +189,7 @@ func mode() -> String:
 func _open(mode: String, dim: float) -> void:
 	_mode = mode
 	_dim.color = Color(0.0, 0.0, 0.0, dim)
+	_settings_plate.visible = mode == "settings"
 	_list.clear()
 	_list.visible = true
 	_list.set_process_unhandled_input(mode != "results")
@@ -196,6 +208,7 @@ func _open(mode: String, dim: float) -> void:
 func hide_all() -> void:
 	_mode = ""
 	_dim.color = Color(0.0, 0.0, 0.0, 0.0)
+	_settings_plate.hide()
 	_list.visible = false
 	_list.clear()
 	_heading.visible = false
