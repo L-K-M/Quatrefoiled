@@ -323,8 +323,9 @@ func set_hint(text: String) -> void:
 
 
 ## A line at the foot of the screen during play; menus keep their own hints.
+## Set every frame, so that it also comes back after a menu.
 func set_play_hint(text: String) -> void:
-	if _mode != "":
+	if _mode != "" or (_hint.text == text and _hint.visible == (text != "")):
 		return
 	_hint.text = text
 	_hint.visible = text != ""

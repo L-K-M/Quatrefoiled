@@ -48,7 +48,6 @@ var _last_clear := {}
 var _watch: Array = []
 var _count_shown := 0
 var _fast_forward := false
-var _fast_hint_shown := false
 var _tide_shown := false
 var _result_heading := ""
 var _rng := RandomNumberGenerator.new()
@@ -413,10 +412,7 @@ func _fast_forward_held() -> bool:
 
 
 func _update_fast_forward_hint() -> void:
-	var ready := _fast_forward_ready()
-	if ready != _fast_hint_shown:
-		_fast_hint_shown = ready
-		screens.set_play_hint("Hold Enter or A to fast-forward" if ready else "")
+	screens.set_play_hint("Hold Enter or A to fast-forward" if _fast_forward_ready() else "")
 
 
 func _lobby_input() -> void:

@@ -88,6 +88,10 @@ func run() -> void:
 	game.round.eliminate(game.round.players[0])
 	game._process(1.0 / 60)
 	check(game._fast_forward_ready() and ui._hint.visible and ui._hint.text.contains("fast-forward"), "fast-forward is offered once every human is out")
+	game._set_paused(true)
+	game._set_paused(false)
+	game._process(1.0 / 60)
+	check(ui._hint.visible and ui._hint.text.contains("fast-forward"), "the offer comes back after a pause")
 	var contest_before = game.contest
 	var tick_before: int = game.round.tick
 	var enter := InputEventKey.new()
