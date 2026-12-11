@@ -260,6 +260,21 @@ func test_volley_routing() -> void:
 	check(p0.tray_rows() == 0 and p0.deflected == 1, "a single row shatters one waiting row")
 	check(trays_except(r, [0]) == 0, "and sends nothing")
 
+	# Only the unused part of a single's defensive point stays home.
+	for waiting in [0, 1, 2]:
+		r = playing_round()
+		p0 = r.players[0]
+		p0.combo = 1
+		if waiting > 0:
+			p0.add_pending(waiting, r.tick, 2)
+		fill_rows(p0, 1, Defs.SAPPHIRE)
+		p0._lock()
+		settle(r)
+		volley = last_event(r, "volley")
+		var expected := 1 if waiting <= 1 else 0
+		check(volley.get("cancelled") == waiting and volley.get("sent") == expected and r.players[1].tray_rows() == expected,
+			"a chained single facing %d rows sends %d" % [waiting, expected])
+
 	# A double sends one row to the rival whose colour it is.
 	r = playing_round()
 	p0 = r.players[0]
@@ -303,14 +318,21 @@ func test_volley_routing() -> void:
 	check(r.players[2].tray_rows() == 6 and trays_except(r, [2]) == 0, "four rows send six rows of cullet")
 
 	# Clearing the last glass in the window adds the spotless bonus.
-	r = playing_round()
-	p0 = r.players[0]
-	for x in range(4, Defs.WELL_W):
-		p0.well.cells[x] = Defs.AMBER
-	force_piece(p0, Defs.I, 0, 0, 1, Defs.SAPPHIRE)
-	p0._lock()
-	settle(r)
-	check(p0.well.is_empty() and r.players[1].tray_rows() == 3, "a spotless single sends the bonus")
+	for waiting in [0, 1, 2, 4]:
+		r = playing_round()
+		p0 = r.players[0]
+		if waiting > 0:
+			p0.add_pending(waiting, r.tick, 2)
+		for x in range(4, Defs.WELL_W):
+			p0.well.cells[x] = Defs.AMBER
+		force_piece(p0, Defs.I, 0, 0, 1, Defs.SAPPHIRE)
+		p0._lock()
+		settle(r)
+		volley = last_event(r, "volley")
+		var expected := 4 - maxi(1, waiting)
+		check(p0.well.is_empty() and volley.get("spotless") and volley.get("cancelled") == waiting
+			and volley.get("sent") == expected and r.players[1].tray_rows() == expected,
+			"a spotless single facing %d rows sends %d" % [waiting, expected])
 
 	# The tide lifts every window and cannot be parried.
 	r = playing_round()
