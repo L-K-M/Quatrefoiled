@@ -45,6 +45,9 @@ var _scrim_material: ShaderMaterial
 var flash_scale := 1.0
 var _panes_node: MultiMeshInstance3D
 var _glass_materials: Array[ShaderMaterial] = []
+var _danger_materials: Array[ShaderMaterial] = []
+var _danger := 0.0
+var _time := 0.0
 var _proj_image: Image
 var _proj_texture: ImageTexture
 var _vis_py := 0.0
@@ -91,6 +94,7 @@ func setup(p_seat: int) -> void:
 	table_material.set_shader_parameter("backlight", 1.5)
 	table = _multimesh(8, table_material).multimesh
 	_glass_materials = [base, active_material, table_material]
+	_danger_materials = [base, active_material]
 	var ghost_material := ShaderMaterial.new()
 	ghost_material.shader = load("res://src/view/shaders/ghost.gdshader")
 	ghost_material.set_shader_parameter("glass_colors", Palette.glass_vector3())
@@ -434,7 +438,9 @@ func _update_projector() -> void:
 func _process(delta: float) -> void:
 	if player == null or paused:
 		return
+	_time += delta
 	_update_active(delta)
+	_update_danger(delta)
 	_update_flash()
 	_update_tray()
 	_lift = move_toward(_lift, 0.0, delta * 7.0)
@@ -492,6 +498,21 @@ func _update_active(delta: float) -> void:
 		var g := Vector2i(c.x, c.y - drop)
 		ghost.set_instance_transform(k, Transform3D(Basis(), Vector3(g.x * Layout.CELL, g.y * Layout.CELL, 0.006)))
 		ghost.set_instance_custom_data(k, Color(w.color, w.pid, flags, g.y * Defs.WELL_W + g.x))
+
+
+## A window whose stack or tray is close to the top glows hot red,
+## pulsing; scaled by the reduce-flash setting via flash_scale.
+func _update_danger(delta: float) -> void:
+	var target := 0.0
+	if player.alive:
+		var h: int = player.well.max_height()
+		var tr: int = player.tray_rows()
+		target = clampf((h - 15) / 5.0, 0.0, 1.0) + clampf((tr - 8) / 16.0, 0.0, 1.0)
+		target = clampf(target, 0.0, 1.0)
+	_danger = move_toward(_danger, target, delta * 2.0)
+	var pulse := 0.55 + 0.45 * sin(_time * 6.0)
+	for mat in _danger_materials:
+		mat.set_shader_parameter("danger_gain", _danger * pulse * flash_scale)
 
 
 ## Rows that are about to shatter glow white-hot.
