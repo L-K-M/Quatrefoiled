@@ -40,6 +40,13 @@ func key(code: Key) -> void:
 	root.push_input(event)
 
 
+## Waits this long in real time: headless frames can run ahead of the clock.
+func wall_clock(ms: int) -> void:
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < ms:
+		await process_frame
+
+
 func run() -> void:
 	var game := Main.new()
 	root.add_child(game)
@@ -104,12 +111,22 @@ func run() -> void:
 	check(game.state == Main.ROUND_END and ui.mode() == "" and game.contest == ended_contest, "the end of a round stays in view, and A or Enter does not skip it")
 	game._process(Main.STANDINGS_DELAY + 0.05)
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
+	key(KEY_SPACE)
 	button(JOY_BUTTON_A)
-	check(game.state == Main.PLAYING, "A starts the next round")
+	check(game.state == Main.ROUND_END and ui.mode() == "results", "a drop or turn pressed as the round ends does not skip the standings")
+	await wall_clock(650)
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	check(not game.paused and ui.mode() == "results", "a pause on the standings returns to them")
+	button(JOY_BUTTON_A)
+	check(game.state == Main.PLAYING, "A starts the next round, straight after a pause too")
 	game._on_round_over(ranks)
 	game._process(Main.STANDINGS_DELAY + 0.05)
+	await wall_clock(650)
 	button(JOY_BUTTON_A)
-	check(game.state == Main.MATCH_END, "the target brings up the match winner")
+	key(KEY_SPACE)
+	check(game.state == Main.MATCH_END and ui.mode() == "results", "a double press brings up the match winner and stays there")
+	await wall_clock(650)
 	var sent_before: Array[int] = game.contest.sent.duplicate()
 	var broken_before: Array[int] = game.contest.broken.duplicate()
 	game.contest.sent = [1, 0, 0, 0] as Array[int]
@@ -119,6 +136,7 @@ func run() -> void:
 	game.contest.sent = sent_before
 	game.contest.broken = broken_before
 	game._show_standings("")
+	await wall_clock(650)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
 	game.sfx.stop_all()

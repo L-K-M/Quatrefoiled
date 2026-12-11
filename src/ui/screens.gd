@@ -27,6 +27,11 @@ var _hud_center: Label
 var _mark: Control
 var _center_time := 0.0
 var _mode := ""
+# When the results screen last opened. Confirms are ignored for a moment after
+# that, so a player still pressing drop (Space) or turn (A) as a round ends
+# does not skip the standings, or the champion.
+var _results_since := 0
+const RESULTS_GRACE_MS := 600
 var _return_to := ""
 var _settings: RefCounted
 var _display: Font
@@ -315,13 +320,18 @@ func show_pause(settings: RefCounted) -> void:
 
 
 ## rows: [label, value] or [label, value, detail]. honours are lines shown
-## on the floor of the hall, under the windows.
-func show_results(heading: String, target: int, rows: Array, hint: String, honours: Array = []) -> void:
+## on the floor of the hall, under the windows. `fresh` is false when the
+## same standings come back (after a pause): the confirm grace is then not
+## started again.
+func show_results(heading: String, target: int, rows: Array, hint: String, honours: Array = [], fresh := true) -> void:
 	_open("results", 0.55)
-	_honours.text = "\n".join(honours)
+	_honours.text = "
+".join(honours)
 	_honours.visible = not honours.is_empty()
 	_list.offset_left = -440.0      # room for each glazier's figures
 	_list.offset_right = 440.0
+	if fresh:
+		_results_since = Time.get_ticks_msec()
 	_heading.text = heading
 	_sub.text = "Match standings   ·   First to %d" % target
 	for row: Array in rows:
@@ -416,5 +426,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			start_pressed.emit()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _mode == "results":
-		confirm_pressed.emit()
 		get_viewport().set_input_as_handled()
+		if Time.get_ticks_msec() - _results_since >= RESULTS_GRACE_MS:
+			confirm_pressed.emit()

@@ -316,7 +316,7 @@ func _set_paused(value: bool) -> void:
 	elif state == ROUND_END and _standings_delay > 0.0:
 		screens.hide_all()
 	elif state == ROUND_END or state == MATCH_END:
-		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "")
+		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "", false)
 	else:
 		screens.hide_all()
 
@@ -350,7 +350,7 @@ func _clear_window_labels() -> void:
 
 ## Placings and points, with what each glazier did: in the round just
 ## played, or over the whole match at its end, followed by its honours.
-func _show_standings(hint: String) -> void:
+func _show_standings(hint: String, fresh := true) -> void:
 	var rows: Array = []
 	var whole := state == MATCH_END
 	for seat: int in contest.standings():
@@ -366,7 +366,7 @@ func _show_standings(hint: String) -> void:
 			var rows_word := "row" if award[2] == 1 else "rows"
 			var amount: String = ["%d " + rows_word, "%d " + rows_word + " broken", "%d in a row"][["Most cullet sent", "Best defence", "Longest chain"].find(award[0])] % award[2]
 			honours.append("%s   ·   %s, %s" % [award[0], Palette.SEAT_NAMES[award[1]], amount])
-	screens.show_results(_result_heading, contest.target, rows, hint, honours)
+	screens.show_results(_result_heading, contest.target, rows, hint, honours, fresh)
 	if state == ROUND_END and _final_foiled != "":
 		screens.add_results_detail(_final_foiled)
 
