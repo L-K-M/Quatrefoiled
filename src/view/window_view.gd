@@ -41,6 +41,7 @@ var tray_label: Label3D
 var status_label: Label3D
 var foiled_label: Label3D
 var foiled_by_label: Label3D
+var tray_more_label: Label3D
 var _foiled_scrim: MeshInstance3D
 var _scrim_material: ShaderMaterial
 var flash_scale := 1.0
@@ -209,6 +210,11 @@ func _build_labels() -> void:
 	for label: Label3D in [status_label, foiled_label, foiled_by_label]:
 		label.render_priority = DRAW_WORDS
 		label.outline_render_priority = DRAW_WORDS - 1
+	tray_more_label = _label(font, 56, Color(1.0, 0.55, 0.25))
+	tray_more_label.position = Vector3(1.0 + Layout.GAUGE_DX, Defs.WELL_H * Layout.CELL + 0.12, 0.075 - Layout.GLASS_Z)
+	tray_more_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tray_more_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.92)
+	tray_more_label.visible = false
 	_foiled_scrim = MeshInstance3D.new()
 	var band := QuadMesh.new()
 	band.size = Vector2(1.0, 1.0)
@@ -544,18 +550,24 @@ func _update_flash() -> void:
 func _update_tray() -> void:
 	var key := 0
 	var now: int = player.now()
+	var total := 0
 	for b: Dictionary in player.tray:
 		key = (key * 31 + int(b.rows)) * 11 + (int(b.from) + 1) * 2 + (1 if b.ready <= now else 0)
+		total += int(b.rows)
+	# the gauge shows MAX_TRAY slivers; say how many more are waiting
+	if total > MAX_TRAY:
+		tray_more_label.text = "+%d" % (total - MAX_TRAY)
+		tray_more_label.visible = true
+	else:
+		tray_more_label.visible = false
 	if key == _tray_key:
 		return
 	_tray_key = key
 	var n := 0
-	var total := 0
 	var most_from := -1
 	var most_rows := 0
 	var step := Defs.WELL_H * Layout.CELL / MAX_TRAY
 	for b: Dictionary in player.tray:
-		total += b.rows
 		if b.rows > most_rows:
 			most_rows = b.rows
 			most_from = b.from
