@@ -18,6 +18,7 @@ var table: Array = []          # [{shape, color}, {shape, color}]; [0] is the pi
 var draw_index := 0
 var tray: Array = []           # oldest first: {rows, ready, from}
 var combo := 0
+var best_combo := 0             # the longest run of shattering drops this round
 var lines := 0
 var pieces := 0
 var sent := 0
@@ -52,6 +53,7 @@ func begin(p_index: int, p_color: int, p_host: RefCounted, p_seed: int) -> void:
 	draw_index = 0
 	tray = []
 	combo = 0
+	best_combo = 0
 	lines = 0
 	pieces = 0
 	sent = 0
@@ -285,6 +287,7 @@ func _lock() -> void:
 		_after_lock()
 		return
 	combo += 1
+	best_combo = maxi(best_combo, combo)
 	lines += rows.size()
 	clearing_rows = rows
 	clear_color = well.color

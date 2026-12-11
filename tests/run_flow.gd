@@ -46,6 +46,19 @@ func run() -> void:
 	game.settings = MemorySettings.new()
 	game._enter_title()
 	var ui := game.screens
+	# A click anywhere on the results goes on, as Enter or A does.
+	var confirms := [0]
+	ui.confirm_pressed.connect(func(): confirms[0] += 1)
+	ui.show_results("TEST", 5, [["1.  Ruby", "4 pts", "3 rows  ·  2 sent  ·  1 broken"]], "", ["Most cullet sent   ·   Ruby, 2 rows"])
+	check(ui._honours.visible and ui._list.items[0].detail != "", "results show each glazier's figures and the honours")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(20, 20)
+	root.push_input(click)
+	check(confirms[0] == 1, "a click on the results goes on")
+	game._enter_title()
+	check(not ui._honours.visible, "other screens hide the honours")
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_A)
@@ -89,6 +102,15 @@ func run() -> void:
 	game._on_round_over(ranks)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
+	var sent_before: Array[int] = game.contest.sent.duplicate()
+	var broken_before: Array[int] = game.contest.broken.duplicate()
+	game.contest.sent = [1, 0, 0, 0] as Array[int]
+	game.contest.broken = [0, 1, 0, 0] as Array[int]
+	game._show_standings("")
+	check("1 row\n" in ui._honours.text + "\n" and "1 row broken" in ui._honours.text and not "1 rows" in ui._honours.text, "an honour of one row says row")
+	game.contest.sent = sent_before
+	game.contest.broken = broken_before
+	game._show_standings("")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
 	game.sfx.stop_all()

@@ -42,6 +42,14 @@ func add_option(label: String, values: Array, value: int) -> int:
 	return items.size() - 1
 
 
+## A text row with a smaller line of detail after its label.
+func add_detail_text(label: String, text: String, detail: String) -> int:
+	var index := add_text(label, text)
+	items[index]["detail"] = detail
+	queue_redraw()
+	return index
+
+
 func add_text(label: String, text: String) -> int:
 	items.append({"label": label, "values": [text], "value": 0, "action": Callable(), "enabled": true, "kind": "text"})
 	queue_redraw()
@@ -190,3 +198,8 @@ func _draw() -> void:
 			var text: String = item.values[0]
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 			draw_string(font, Vector2(size.x - width, y + baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+			var detail: String = item.get("detail", "")
+			if detail != "":
+				var small := int(font_size * 0.72)
+				var after := left + font.get_string_size(item.label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 26.0
+				draw_string(font, Vector2(after, y + baseline), detail, HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(color, 0.85))

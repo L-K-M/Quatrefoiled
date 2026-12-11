@@ -894,3 +894,25 @@ func test_match() -> void:
 	check(m.standings()[0] == 1, "the better last placement leads on a tie")
 	m.record([1, 3, 2, 4])
 	check(m.finished() and m.champion() == 0, "first to the target wins the match")
+
+	# Each glazier's rows, cullet sent and broken and longest chain add up over
+	# the match, and the honours go to the best, a tie to the better placed.
+	var r := playing_round()
+	var m2 := Match.new()
+	m2.reset(10)
+	for p in r.players:
+		p.lines = 10 + p.index
+		p.sent = [5, 9, 9, 0][p.index]
+		p.deflected = 0
+		p.best_combo = [1, 3, 1, 1][p.index]
+	m2.record([4, 1, 2, 3], r.players)
+	m2.record([4, 1, 2, 3], r.players)
+	check(m2.rows == [20, 22, 24, 26] and m2.sent == [10, 18, 18, 0] and m2.best_chain == [1, 3, 1, 1], "match totals add up each round's figures")
+	var honours := m2.awards()
+	check(honours.size() == 2 and honours[0] == ["Most cullet sent", 1, 18] and honours[1] == ["Longest chain", 1, 3],
+		"honours go to the best, ties to the better placed, and an honour nobody earned is left out")
+	var again := playing_round(3)
+	var reused = again.players[0]
+	reused.best_combo = 4
+	reused.begin(0, Defs.SEAT_COLORS[0], again, 9)
+	check(reused.best_combo == 0, "a new round starts with no chain")

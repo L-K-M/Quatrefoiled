@@ -323,7 +323,7 @@ func _on_round_over(ranks: Array[int]) -> void:
 	if attract:
 		_attract_timer = 5.0
 		return
-	contest.record(ranks)
+	contest.record(ranks, round.players)
 	for i in 4:
 		views[i].set_score(contest.scores[i])
 	state = ROUND_END
@@ -335,12 +335,25 @@ func _on_round_over(ranks: Array[int]) -> void:
 	screens.set_hud("")
 
 
+## Placings and points, with what each glazier did: in the round just
+## played, or over the whole match at its end, followed by its honours.
 func _show_standings(hint: String) -> void:
 	var rows: Array = []
+	var whole := state == MATCH_END
 	for seat: int in contest.standings():
 		var gain: int = Defs.POINTS_BY_RANK[contest.last_ranks[seat]]
-		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]], "%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain]])
-	screens.show_results(_result_heading, contest.target, rows, hint)
+		var p = round.players[seat]
+		var figures := [contest.rows[seat], contest.sent[seat], contest.broken[seat]] if whole else [p.lines, p.sent, p.deflected]
+		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]],
+			"%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain],
+			"%d %s  ·  %d sent  ·  %d broken" % [figures[0], "row" if figures[0] == 1 else "rows", figures[1], figures[2]]])
+	var honours: Array = []
+	if whole:
+		for award: Array in contest.awards():
+			var rows_word := "row" if award[2] == 1 else "rows"
+			var amount: String = ["%d " + rows_word, "%d " + rows_word + " broken", "%d in a row"][["Most cullet sent", "Best defence", "Longest chain"].find(award[0])] % award[2]
+			honours.append("%s   ·   %s, %s" % [award[0], Palette.SEAT_NAMES[award[1]], amount])
+	screens.show_results(_result_heading, contest.target, rows, hint, honours)
 
 
 func _after_results() -> void:
