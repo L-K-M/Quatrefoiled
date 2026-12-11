@@ -35,6 +35,8 @@ var pad := Pad.new()
 var _planned := false
 var _planned_pieces := -1
 var _plan_swap := false
+# The piece (by count) whose swap was refused: no more swaps are planned for it.
+var _no_swap_pieces := -1
 var _plan_shape := -1
 var _plan_rot := 0
 var _plan_px := 0
@@ -94,7 +96,9 @@ func poll() -> Pad:
 		return pad
 	if w.shape != _plan_shape:
 		# The swap was refused (no room for the other piece), so the plan is
-		# for a shape that is not in play: think again.
+		# for a shape that is not in play: think again, without the swap, or
+		# the same window would choose the same refused swap again.
+		_no_swap_pieces = player.pieces
 		_planned = false
 		return pad
 	if w.rot != _plan_rot:
@@ -118,7 +122,7 @@ func _plan() -> void:
 	var survey := _survey(base)
 	var options: Array = []
 	var slots: Array = [0]
-	if rng.randf() < float(cfg.swap):
+	if rng.randf() < float(cfg.swap) and _no_swap_pieces != player.pieces:
 		slots.append(1)
 	for slot: int in slots:
 		var g: Dictionary = player.table[slot]

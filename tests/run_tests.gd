@@ -707,6 +707,36 @@ func test_bot_planning() -> void:
 	b0.poll()
 	check(not b0._planned, "a plan for another shape is thrown away")
 
+	# ... and the next plan for that piece does not try the refused swap again.
+	# (A hard bot always weighs a swap, and on these rounds would often choose it.)
+	var swapped_again := 0
+	var replanned := 0
+	for n in 24:
+		var rr := Round.new()
+		rr.setup(300 + n)
+		var hb := Bot.new(rr.players[0], rr, Bot.HARD, 70 + n)
+		var idle: Array = []
+		for i in rr.players.size():
+			idle.append(Pad.new())
+		while rr.state == Round.COUNTDOWN:
+			hb.poll()
+			rr.step(idle)
+			rr.events.clear()
+		hb._plan_swap = false
+		hb._wait = 0
+		hb._gap = 0
+		hb._dropping = false
+		hb._plan_shape = (rr.players[0].well.shape + 1) % Defs.SHAPES.size()
+		hb.poll()
+		rr.step(idle)
+		rr.events.clear()
+		hb.poll()
+		if hb._planned:
+			replanned += 1
+			if hb._plan_swap:
+				swapped_again += 1
+	check(replanned == 24 and swapped_again == 0, "after a refused swap the bot plans without it (%d replanned, %d swap again)" % [replanned, swapped_again])
+
 
 func test_match() -> void:
 	var m := Match.new()
