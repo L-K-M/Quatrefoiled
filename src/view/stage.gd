@@ -12,6 +12,7 @@ var environment: Environment
 var candles_enabled := true
 var _quad: ArrayMesh
 var _candle_lights: Array[OmniLight3D] = []
+var _candle_flames: Array[MeshInstance3D] = []
 var _candle_energy: Array[float] = []
 var _foil_materials: Array[ShaderMaterial] = []
 var _foil_states: Array = []
@@ -39,7 +40,7 @@ func apply_quality(level: int) -> void:
 	environment.ssr_max_steps = 48 if level == 1 else (96 if level == 2 else 128)
 	environment.ssao_enabled = level >= 1
 	for light in _candle_lights:
-		light.shadow_enabled = level >= 2
+		light.shadow_enabled = level >= 3
 	var viewport := get_viewport()
 	viewport.msaa_3d = Viewport.MSAA_4X if level >= 3 else (Viewport.MSAA_2X if level == 2 else Viewport.MSAA_DISABLED)
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
@@ -50,6 +51,8 @@ func _process(delta: float) -> void:
 	for i in _candle_lights.size():
 		var flicker := 0.86 + 0.09 * sin(_time * 7.3 + i * 2.1) + 0.05 * sin(_time * 17.1 + i * 5.3)
 		_candle_lights[i].light_energy = _candle_energy[i] * flicker * (1.0 if candles_enabled else 0.0)
+	for flame in _candle_flames:
+		flame.visible = candles_enabled
 	for i in _foil_materials.size():
 		var st: Dictionary = _foil_states[i]
 		var mat := _foil_materials[i]
@@ -115,22 +118,22 @@ func _build_environment() -> void:
 	environment.glow_hdr_threshold = 1.2
 	environment.glow_hdr_scale = 2.0
 
-	environment.ssr_enabled = true
+	environment.ssr_enabled = false
 	environment.ssr_max_steps = 96
 	environment.ssr_fade_in = 0.15
 	environment.ssr_fade_out = 2.0
 	environment.ssr_depth_tolerance = 0.2
 
-	environment.ssao_enabled = true
+	environment.ssao_enabled = false
 	environment.ssao_radius = 1.0
 	environment.ssao_intensity = 2.0
 	environment.ssao_power = 1.5
 
-	environment.ssil_enabled = true
+	environment.ssil_enabled = false
 	environment.ssil_radius = 4.0
 	environment.ssil_intensity = 1.0
 
-	environment.sdfgi_enabled = true
+	environment.sdfgi_enabled = false
 	environment.sdfgi_cascades = 4
 	environment.sdfgi_min_cell_size = 0.2
 	environment.sdfgi_use_occlusion = true
@@ -139,7 +142,7 @@ func _build_environment() -> void:
 	environment.sdfgi_read_sky_light = false
 	environment.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
 
-	environment.volumetric_fog_enabled = true
+	environment.volumetric_fog_enabled = false
 	environment.volumetric_fog_density = 0.004
 	environment.volumetric_fog_albedo = Color(0.92, 0.94, 1.0)
 	environment.volumetric_fog_anisotropy = 0.55
@@ -328,14 +331,16 @@ func _build_candles() -> void:
 		flame.material_override = mat
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		flame.transform = Transform3D(Basis().scaled(Vector3(0.1, 0.24, 1.0)), Vector3(x, 1.5, z))
+		flame.visible = candles_enabled
 		add_child(flame)
+		_candle_flames.append(flame)
 		var light := OmniLight3D.new()
 		light.position = Vector3(x, 1.64, z)
 		light.light_color = Color(1.0, 0.68, 0.4)
-		light.light_energy = 1.2
+		light.light_energy = 0.95
 		light.omni_range = 7.5
 		light.omni_attenuation = 1.3
-		light.shadow_enabled = true
+		light.shadow_enabled = false
 		light.shadow_blur = 2.5
 		light.light_size = 0.05
 		light.light_volumetric_fog_energy = 0.6

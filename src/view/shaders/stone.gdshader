@@ -56,10 +56,8 @@ void fragment() {
 	float mortar = 1.0 - smoothstep(0.004, 0.014, joint);
 	float tint = hash21(cell);
 
-	vec3 bw = pow(an, vec3(6.0));
-	bw /= bw.x + bw.y + bw.z;
-	float big = texture(noise_tex, wpos.xy * 0.07).r * bw.z + texture(noise_tex, wpos.zy * 0.07).r * bw.x + texture(noise_tex, wpos.xz * 0.07).r * bw.y;
-	float fine = texture(noise_tex, wpos.xy * detail_scale).r * bw.z + texture(noise_tex, wpos.zy * detail_scale).r * bw.x + texture(noise_tex, wpos.xz * detail_scale).r * bw.y;
+	float big = texture(noise_tex, plane * 0.07).r;
+	float fine = texture(noise_tex, plane * detail_scale).r;
 
 	vec3 col = mix(shade_color, base_color, clamp(0.2 + 0.55 * big + 0.35 * fine, 0.0, 1.0));
 	col *= 0.86 + 0.28 * tint;
@@ -68,16 +66,9 @@ void fragment() {
 	ROUGHNESS = mix(0.82 + 0.14 * fine, 0.97, mortar);
 	SPECULAR = 0.4;
 
-	vec3 nx = texture(normal_tex, wpos.zy * detail_scale).rgb * 2.0 - 1.0;
-	vec3 ny = texture(normal_tex, wpos.xz * detail_scale).rgb * 2.0 - 1.0;
-	vec3 nz = texture(normal_tex, wpos.xy * detail_scale).rgb * 2.0 - 1.0;
-	nx.xy *= bump;
-	ny.xy *= bump;
-	nz.xy *= bump;
-	nx = vec3(nx.xy + n.zy, abs(nx.z) * n.x);
-	ny = vec3(ny.xy + n.xz, abs(ny.z) * n.y);
-	nz = vec3(nz.xy + n.xy, abs(nz.z) * n.z);
-	vec3 wn = normalize(nx.zyx * bw.x + ny.xzy * bw.y + nz.xyz * bw.z);
+	vec3 nm = texture(normal_tex, plane * detail_scale).rgb * 2.0 - 1.0;
+	nm.xy *= bump;
+	vec3 wn = normalize(n + tx * nm.x + ty * nm.y);
 	// block edges roll off towards the joints
 	float ex = 1.0 - smoothstep(0.0, 0.03, jx);
 	float ey = 1.0 - smoothstep(0.0, 0.03, jy);
