@@ -543,6 +543,7 @@ func _process(delta: float) -> void:
 		_attract_timer -= delta
 		if _attract_timer <= 0.0:
 			_start_round(true)
+	stage.set_menu_focus(screens.mode() != "")
 	if _shot_path != "" and _frame >= _shot_frame:
 		var path := _shot_path
 		_shot_path = ""

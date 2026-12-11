@@ -8,6 +8,10 @@ const Palette = preload("res://src/view/palette.gd")
 const Textures = preload("res://src/view/textures.gd")
 
 var camera: Camera3D
+var _focus: CameraAttributesPractical
+var _focus_pull := 0.0             # 0: the hall is sharp, 1: a menu has pulled the focus off it
+var _focus_target := 0.0
+var _focus_allowed := true
 var environment: Environment
 var candles_enabled := true
 var _quad: ArrayMesh
@@ -20,6 +24,7 @@ func _ready() -> void:
 	_quad = MeshKit.unit_quad()
 	_build_environment()
 	_build_camera()
+	_build_focus()
 	_build_room()
 	_build_floor()
 	_build_dressing()
@@ -38,6 +43,7 @@ func apply_quality(level: int) -> void:
 	environment.ssao_enabled = level >= 1
 	for light in _candle_lights:
 		light.shadow_enabled = level >= 2
+	_focus_allowed = level >= 1
 	var viewport := get_viewport()
 	viewport.msaa_3d = Viewport.MSAA_4X if level >= 3 else (Viewport.MSAA_2X if level == 2 else Viewport.MSAA_DISABLED)
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
@@ -48,6 +54,10 @@ func _process(delta: float) -> void:
 	for i in _candle_lights.size():
 		var flicker := 0.86 + 0.09 * sin(_time * 7.3 + i * 2.1) + 0.05 * sin(_time * 17.1 + i * 5.3)
 		_candle_lights[i].light_energy = _candle_energy[i] * flicker * (1.0 if candles_enabled else 0.0)
+	if _focus_pull != _focus_target:
+		_focus_pull = move_toward(_focus_pull, _focus_target, delta / 0.35)
+		_focus.dof_blur_far_enabled = _focus_pull > 0.0
+		_focus.dof_blur_amount = 0.12 * smoothstep(0.0, 1.0, _focus_pull)
 
 
 static func shader_material(path: String, params: Dictionary = {}) -> ShaderMaterial:
@@ -137,6 +147,22 @@ func _build_camera() -> void:
 	camera.position = Layout.CAMERA_POS
 	add_child(camera)
 	camera.make_current()
+
+
+## Behind a menu the camera's focus comes forward off the wall: the hall
+## softens into light and colour, and the menu's type no longer sits on the
+## detail of the windows. Everything on the wall is beyond the far focus;
+## the floor in front of the camera stays sharp.
+func _build_focus() -> void:
+	_focus = CameraAttributesPractical.new()
+	_focus.dof_blur_far_distance = 7.0
+	_focus.dof_blur_far_transition = 6.0
+	_focus.dof_blur_amount = 0.0
+	camera.attributes = _focus
+
+
+func set_menu_focus(on: bool) -> void:
+	_focus_target = 1.0 if on and _focus_allowed else 0.0
 
 
 func _build_room() -> void:
