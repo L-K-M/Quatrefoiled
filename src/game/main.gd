@@ -530,11 +530,9 @@ func _process(delta: float) -> void:
 	_frame += 1
 	_shake = move_toward(_shake, 0.0, delta * 2.2)
 	_shake_time += delta
-	# Smooth noise of about 8 Hz sampled by elapsed time, scaled by the
-	# squared trauma: a small shake is subtle, a big one reaches the old
-	# peak, and the motion does not depend on the frame rate.
-	var trauma := minf(_shake, 1.5) / 1.5
-	var amount := trauma * trauma * 1.5 * 0.012 * settings.shake
+	# Smooth noise of about 8 Hz sampled by elapsed time, as strong as the
+	# events make it, so the motion does not depend on the frame rate.
+	var amount := minf(_shake, 1.5) * 0.012 * settings.shake
 	stage.camera.h_offset = _shake_noise.get_noise_2d(_shake_time * 12.0, 0.0) * amount
 	stage.camera.v_offset = _shake_noise.get_noise_2d(_shake_time * 12.0, 73.0) * amount
 	if paused:
