@@ -303,12 +303,15 @@ func show_pause(settings: RefCounted) -> void:
 	_hint.text = "Esc, B or Start to resume"
 
 
-func show_results(heading: String, target: int, rows: Array, hint: String) -> void:
+func show_results(heading: String, target: int, rows: Array, hint: String, tints: Array = [], heading_color: Color = Color(0.96, 0.83, 0.50)) -> void:
 	_open("results", 0.55)
 	_heading.text = heading
+	_heading.add_theme_color_override("font_color", heading_color)
 	_sub.text = "Match standings   ·   First to %d" % target
-	for row: Array in rows:
-		_list.add_text(row[0], row[1])
+	for i in rows.size():
+		var index := _list.add_text(rows[i][0], rows[i][1])
+		if i < tints.size():
+			_list.set_tint(index, tints[i])
 	_hint.text = hint
 
 

@@ -83,7 +83,7 @@ func run() -> void:
 	check(not game.paused and ui.mode() == "", "B resumes play")
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
-	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
+	check(ui.mode() == "results" and ui._list.items.size() == 8, "results show four standings rows plus four stat rows")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.PLAYING, "A starts the next round")
 	game._on_round_over(ranks)

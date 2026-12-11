@@ -63,6 +63,12 @@ func set_option(index: int, value: int) -> void:
 	queue_redraw()
 
 
+## Tints a row's text (used for seat-coloured result rows). Alpha 0 clears.
+func set_tint(index: int, tint: Color) -> void:
+	items[index]["tint"] = tint
+	queue_redraw()
+
+
 func option_value(index: int) -> int:
 	return items[index].value
 
@@ -168,6 +174,9 @@ func _draw() -> void:
 		var color := ink
 		if focused:
 			color = accent
+		var tint: Color = item.get("tint", Color(0, 0, 0, 0))
+		if not focused and tint.a > 0.0:
+			color = tint
 		if not item.enabled:
 			color.a = 0.35
 		var left := 48.0

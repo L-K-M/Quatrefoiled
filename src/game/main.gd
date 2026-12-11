@@ -48,6 +48,7 @@ var _watch: Array = []
 var _count_shown := 0
 var _tide_shown := false
 var _result_heading := ""
+var _result_seat := -1
 var _rng := RandomNumberGenerator.new()
 
 # Development options, after "--" on the command line.
@@ -271,6 +272,7 @@ func _start_match() -> void:
 	contest.reset(Settings.TARGETS[settings.target_index])
 	state = PLAYING
 	paused = false
+	_result_seat = -1
 	_start_round(false)
 	screens.hide_all()
 
@@ -331,16 +333,28 @@ func _on_round_over(ranks: Array[int]) -> void:
 	var winner: int = ranks.find(1)
 	sfx.play("win", winner, -2.0)
 	_result_heading = "%s TAKES THE ROUND" % Palette.SEAT_NAMES[winner].to_upper()
+	_result_seat = winner
 	_show_standings("")
 	screens.set_hud("")
 
 
 func _show_standings(hint: String) -> void:
 	var rows: Array = []
+	var tints: Array = []
+	var rank := 0
 	for seat: int in contest.standings():
+		rank += 1
 		var gain: int = Defs.POINTS_BY_RANK[contest.last_ranks[seat]]
-		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]], "%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain]])
-	screens.show_results(_result_heading, contest.target, rows, hint)
+		rows.append(["%d.  %s" % [rank, Palette.SEAT_NAMES[seat]], "%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain]])
+		tints.append(Palette.seat_color(seat).lerp(Color(1.0, 1.0, 1.0), 0.45))
+		# the round just played, in numbers
+		var p = round.players[seat]
+		rows.append(["", "%d placed   %d sent   %d deflected" % [p.pieces, p.sent, p.deflected]])
+		tints.append(Color(0.62, 0.60, 0.56, 1.0))
+	var heading_color := Color(0.96, 0.83, 0.50)
+	if _result_seat >= 0:
+		heading_color = Palette.seat_color(_result_seat).lerp(Color(1.0, 1.0, 1.0), 0.35)
+	screens.show_results(_result_heading, contest.target, rows, hint, tints, heading_color)
 
 
 func _after_results() -> void:
@@ -350,6 +364,7 @@ func _after_results() -> void:
 			var champion: int = contest.champion()
 			sfx.play("win", champion, 0.0)
 			_result_heading = "%s WINS THE MATCH" % Palette.SEAT_NAMES[champion].to_upper()
+			_result_seat = champion
 			_show_standings("Enter or A returns to the lobby")
 		else:
 			state = PLAYING
