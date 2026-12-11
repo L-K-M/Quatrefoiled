@@ -51,8 +51,7 @@ void vertex() {
 		vec2 on_border = max(step(corner, vec2(0.5)), step(vec2(9.5, 19.5), corner));
 		j *= 1.0 - on_border;
 	}
-	if (use_jitter) {
-		// the quad is one cell wide; the instance transform places it
+	if (!foil_shape && !round_shape) {
 		VERTEX.xy = (UV + j) * cell_size;
 	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -132,6 +131,10 @@ void fragment() {
 	} else if (code == 4) {
 		vec2 g = fract(uv * 2.5) - 0.5;
 		mark = 1.0 - smoothstep(0.18, 0.36, length(g));
+	} else if (code == 5) {
+		float d1 = abs(fract((uv.x + uv.y) * 2.0) - 0.5);
+		float d2 = abs(fract((uv.x - uv.y) * 2.0) - 0.5);
+		mark = 1.0 - smoothstep(0.36, 0.48, max(d1, d2)) * 0.7;
 	}
 	float tex = mix(1.0, 0.5 + body, 0.75) * mix(1.0, mix(0.7, 1.2, mark), pattern_strength);
 
@@ -141,25 +144,25 @@ void fragment() {
 	vec3 view_world = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
 	float sky = mix(0.72, 1.12, smoothstep(-0.05, 0.3, view_world.y));
 	float facing = clamp(dot(normalize(VIEW), n_view), 0.0, 1.0);
+	float depth_glow = mix(0.66, 1.18, smoothstep(0.0, -0.28, sd));
 	vec3 lit;
 	vec3 albedo;
 	float rough;
 	if (code == 6) {
-		// cullet: broken glass, dark and cool, with pale cracks
 		vec2 g = uv * 1.6 + vec2(seed * 13.0, seed * 4.0);
 		float a = texture(noise_tex, g).r;
 		float b = texture(noise_tex, g * 1.7 + 5.3).r;
-		float crack = 1.0 - smoothstep(0.0, 0.03, abs(a - b));
-		albedo = tint * (0.55 + 0.9 * a);
-		rough = 0.16 + 0.2 * b;
-		lit = tint * backlight * (0.05 + 0.08 * a) + vec3(0.6, 0.66, 0.78) * crack * 0.09 * backlight;
+		float crack = 1.0 - smoothstep(0.0, 0.032, abs(a - b));
+		albedo = tint * (0.18 + 0.25 * a);
+		rough = 0.14 + 0.18 * b;
+		lit = tint * backlight * (0.04 + 0.07 * a) + vec3(0.48, 0.58, 0.74) * crack * 0.14 * backlight;
 	} else {
-		float gain = code == 5 ? 0.62 : 1.0;
-		albedo = tint * 0.12;
+		float gain = code == 5 ? 0.56 : 0.92;
+		albedo = tint * 0.1;
 		rough = 0.08 + 0.1 * body;
-		lit = tint * tex * (0.86 + 0.28 * seed) * backlight * sky * gain * (0.5 + 0.5 * facing);
+		lit = tint * tex * depth_glow * (0.86 + 0.28 * seed) * backlight * sky * gain * (0.5 + 0.5 * facing);
 		float glint = smoothstep(0.80, 0.9, texture(noise_tex, uv * 2.6 + vec2(seed * 11.0, seed * 2.0)).r);
-		lit += (tint + vec3(0.15)) * glint * backlight * 0.5;
+		lit += mix(tint, vec3(1.0), 0.18) * glint * backlight * 0.38;
 	}
 	lit *= 1.0 + active_boost;
 	lit += vec3(1.0, 0.96, 0.9) * flash * 9.0 * flash_gain + vec3(1.0) * bevel * bevel * 0.3 * active_boost;

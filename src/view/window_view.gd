@@ -73,6 +73,7 @@ func setup(p_seat: int) -> void:
 	panes = _panes_node.multimesh
 	var active_material: ShaderMaterial = base.duplicate()
 	active_material.set_shader_parameter("active_boost", 0.35)
+	active_material.set_shader_parameter("use_jitter", false)
 	active = _multimesh(4, active_material).multimesh
 	var table_material: ShaderMaterial = base.duplicate()
 	table_material.set_shader_parameter("clip_above", 1000.0)
@@ -84,6 +85,8 @@ func setup(p_seat: int) -> void:
 	ghost_material.shader = load("res://src/view/shaders/ghost.gdshader")
 	ghost_material.set_shader_parameter("glass_colors", Palette.glass_vector3())
 	ghost_material.set_shader_parameter("cell_size", Layout.CELL)
+	ghost_material.set_shader_parameter("clip_above", Layout.SPRING)
+	ghost_material.set_shader_parameter("clip_below", Layout.SILL)
 	ghost = _multimesh(4, ghost_material).multimesh
 	var tray_material := ShaderMaterial.new()
 	tray_material.shader = load("res://src/view/shaders/glow_bar.gdshader")
@@ -260,19 +263,22 @@ func _build_projector() -> void:
 	_proj_image.fill(Color(0, 0, 0))
 	_proj_texture = ImageTexture.create_from_image(_proj_image)
 	projector = SpotLight3D.new()
+	projector.top_level = true
 	projector.light_projector = _proj_texture
-	projector.light_energy = 14.0
-	projector.light_specular = 0.4
+	projector.light_energy = 8.5
+	projector.light_specular = 0.35
 	projector.spot_range = 34.0
 	projector.spot_attenuation = 0.0
-	projector.spot_angle = 10.0
+	projector.spot_angle = 13.0
 	projector.spot_angle_attenuation = 0.02
 	projector.shadow_enabled = true
 	projector.shadow_blur = 1.5
-	projector.light_volumetric_fog_energy = 0.0   # the built-in fog ignores the projector, so it would glow white
+	projector.shadow_bias = 0.01
+	projector.shadow_normal_bias = 0.5
+	projector.light_volumetric_fog_energy = 0.0
 	add_child(projector)
 	var from := Vector3(Layout.window_x(seat) + Layout.PROJECTOR_POS.x, Layout.PROJECTOR_POS.y, Layout.PROJECTOR_POS.z)
-	var to := Vector3(Layout.window_x(seat), Layout.SILL + Defs.WELL_H * Layout.CELL * 0.5, Layout.GLASS_Z)
+	var to := Vector3(Layout.window_x(seat), Layout.SILL + Defs.WELL_H * Layout.CELL * 0.45, Layout.GLASS_Z)
 	projector.look_at_from_position(from, to, Vector3.UP)
 
 
@@ -339,17 +345,21 @@ func _update_table() -> void:
 			maxx = maxi(maxx, c.x)
 			miny = mini(miny, c.y)
 			maxy = maxi(maxy, c.y)
-		var centre := Vector2((minx + maxx + 1) * 0.5, (miny + maxy + 1) * 0.5)
-		var anchor := Vector3(1.0 + (-0.4 if slot == 0 else 0.4), Defs.WELL_H * Layout.CELL + Layout.TABLE_Y, 0.0)
+		var up_cells: Array[Vector2i] = []
+		for c: Vector2i in cells:
+			up_cells.append(Vector2i(c.x - minx, maxy - c.y))
+		var w_cells := float(maxx - minx + 1)
+		var h_cells := float(maxy - miny + 1)
+		var anchor := Vector3(1.0 + (-0.42 if slot == 0 else 0.42), Defs.WELL_H * Layout.CELL + Layout.TABLE_Y, 0.0)
 		for k in 4:
 			var index := slot * 4 + k
 			if not show:
 				table.set_instance_transform(index, HIDDEN)
 				continue
-			var c: Vector2i = cells[k]
-			var offset := Vector3((c.x + 0.5 - centre.x) * Layout.CELL * s, -(c.y + 0.5 - centre.y) * Layout.CELL * s, 0.0)
+			var uc: Vector2i = up_cells[k]
+			var offset := Vector3((uc.x - w_cells * 0.5) * Layout.CELL * s, (uc.y - h_cells * 0.5) * Layout.CELL * s, 0.0)
 			table.set_instance_transform(index, Transform3D(Basis().scaled(Vector3(s, s, 1.0)), anchor + offset))
-			table.set_instance_custom_data(index, Color(g.color, 500 + slot, _piece_flags(cells, k), c.y * Defs.WELL_W + c.x))
+			table.set_instance_custom_data(index, Color(g.color, 500 + slot, _piece_flags(up_cells, k), uc.y * Defs.WELL_W + uc.x))
 
 
 func _update_projector() -> void:
@@ -361,15 +371,8 @@ func _update_projector() -> void:
 			for x in Defs.WELL_W:
 				var code: int = w.cells[y * Defs.WELL_W + x]
 				if code != Defs.EMPTY:
-					# the projector looks at the window from behind, so its image runs right to left
 					var rect := Rect2i(x0 + (Defs.WELL_W - 1 - x) * PROJ_CELL, (Defs.WELL_H - 1 - y) * PROJ_CELL, PROJ_CELL, PROJ_CELL)
-					_proj_image.fill_rect(rect, Palette.GLASS[code])
-		if w.has_piece:
-			w.piece_cells(_cells)
-			for c: Vector2i in _cells:
-				if c.y < Defs.WELL_H:
-					var rect := Rect2i(x0 + (Defs.WELL_W - 1 - c.x) * PROJ_CELL, (Defs.WELL_H - 1 - c.y) * PROJ_CELL, PROJ_CELL, PROJ_CELL)
-					_proj_image.fill_rect(rect, Palette.GLASS[w.color])
+					_proj_image.fill_rect(rect, Palette.GLASS[code].linear_to_srgb())
 	_proj_texture.update(_proj_image)
 
 
@@ -426,7 +429,7 @@ func _update_active(delta: float) -> void:
 	for k in 4:
 		var c: Vector2i = _cells[k]
 		var flags := _piece_flags(_cells, k)
-		var data := Color(w.color, w.pid, flags, c.y * Defs.WELL_W + c.x)
+		var data := Color(w.color, w.pid, flags, float(k))
 		active.set_instance_transform(k, Transform3D(Basis(), Vector3(c.x * Layout.CELL, c.y * Layout.CELL + offset, 0.012)))
 		active.set_instance_custom_data(k, data)
 		var g := Vector2i(c.x, c.y - drop)

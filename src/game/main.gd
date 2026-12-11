@@ -473,7 +473,7 @@ func _on_event(e: Dictionary) -> void:
 			middle = int(float(middle) / maxf(rows.size(), 1.0))
 			var from: Vector3 = views[e.from].row_position(mini(middle, Defs.WELL_H - 1))
 			for s: Array in e.shares:
-				var to: Vector3 = views[s[0]].tray_position(round.players[s[0]].tray_rows() + s[1] * 0.5)
+				var to: Vector3 = views[s[0]].tray_position(int(round(maxf(round.players[s[0]].tray_rows() - s[1] * 0.5, 0.5))))
 				fx.volley(from, 2.0, to, color, s[1])
 			if e.cancelled > 0:
 				fx.deflect(views[e.from].tray_position(round.players[e.from].tray_rows()), color, e.cancelled)
