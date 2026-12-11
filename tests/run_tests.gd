@@ -272,7 +272,8 @@ func test_volley_routing() -> void:
 		settle(r)
 		volley = last_event(r, "volley")
 		var expected := 1 if waiting <= 1 else 0
-		check(volley.get("cancelled") == waiting and volley.get("sent") == expected and r.players[1].tray_rows() == expected,
+		check(volley.get("cancelled") == waiting and p0.deflected == waiting
+			and volley.get("sent") == expected and r.players[1].tray_rows() == expected,
 			"a chained single facing %d rows sends %d" % [waiting, expected])
 
 	# A double sends one row to the rival whose colour it is.

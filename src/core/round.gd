@@ -108,7 +108,8 @@ func resolve_volley(p, total: int, color: int, lines: int, spotless: bool) -> vo
 	var sent := total - cancelled
 	if lines == 1:
 		# Cancellation uses the defense-only point first.
-		sent -= maxi(0, Defs.SINGLE_STAYS_HOME - cancelled)
+		var unused_defense := maxi(0, Defs.SINGLE_STAYS_HOME - cancelled)
+		sent = maxi(0, sent - unused_defense)
 	p.deflected += cancelled
 	p.sent += sent
 	var shares: Array = []            # [seat, rows] for each window that receives cullet
