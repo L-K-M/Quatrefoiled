@@ -10,6 +10,7 @@ var _mesh: MultiMesh
 var _material: ShaderMaterial
 var _next := 0
 var _time := 0.0
+var paused := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -38,6 +39,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if paused:
+		return
 	_time += delta
 	_material.set_shader_parameter("time", _time)
 

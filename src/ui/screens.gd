@@ -26,6 +26,7 @@ var _hud_top: Label
 var _hud_center: Label
 var _mark: Control
 var _center_time := 0.0
+var _hud_paused := false
 var _mode := ""
 # When the results screen last opened. Confirms are ignored for a moment after
 # that, so a player still pressing drop (Space) or turn (A) as a round ends
@@ -176,7 +177,13 @@ func _label(font: Font, size: int, color: Color) -> Label:
 	return label
 
 
+func set_hud_paused(value: bool) -> void:
+	_hud_paused = value
+
+
 func _process(delta: float) -> void:
+	if _hud_paused:
+		return
 	if _center_time > 0.0:
 		_center_time -= delta
 		_hud_center.modulate.a = clampf(_center_time / 0.4, 0.0, 1.0)

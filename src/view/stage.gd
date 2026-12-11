@@ -13,6 +13,8 @@ var candles_enabled := true
 var _quad: ArrayMesh
 var _candle_lights: Array[OmniLight3D] = []
 var _candle_energy: Array[float] = []
+var _foil_materials: Array[ShaderMaterial] = []
+var _foil_states: Array = []
 var _time := 0.0
 
 
@@ -48,6 +50,30 @@ func _process(delta: float) -> void:
 	for i in _candle_lights.size():
 		var flicker := 0.86 + 0.09 * sin(_time * 7.3 + i * 2.1) + 0.05 * sin(_time * 17.1 + i * 5.3)
 		_candle_lights[i].light_energy = _candle_energy[i] * flicker * (1.0 if candles_enabled else 0.0)
+	for i in _foil_materials.size():
+		var st: Dictionary = _foil_states[i]
+		var mat := _foil_materials[i]
+		var c := Palette.seat_color(i)
+		if not st.alive:
+			mat.set_shader_parameter("tint_override", Color(c.r * 0.25 + 0.04, c.g * 0.25 + 0.04, c.b * 0.25 + 0.05, 1.0))
+			mat.set_shader_parameter("backlight", 0.14)
+		elif st.winner:
+			var pulse := 2.1 + 0.45 * sin(_time * 4.5)
+			mat.set_shader_parameter("tint_override", Color(lerpf(c.r, 1.0, 0.2), lerpf(c.g, 0.92, 0.2), lerpf(c.b, 0.65, 0.15), 1.0))
+			mat.set_shader_parameter("backlight", pulse)
+		elif float(st.danger) > 0.0:
+			var pulse := 1.35 + (0.65 * (0.5 + 0.5 * sin(_time * 9.0 + float(i)))) * float(st.danger)
+			mat.set_shader_parameter("tint_override", Color(c.r, c.g, c.b, 1.0))
+			mat.set_shader_parameter("backlight", pulse)
+		else:
+			mat.set_shader_parameter("tint_override", Color(c.r, c.g, c.b, 1.0))
+			mat.set_shader_parameter("backlight", 1.4)
+
+
+func set_foil_state(seat: int, alive: bool, danger: float = 0.0, winner: bool = false) -> void:
+	if seat < 0 or seat >= _foil_states.size():
+		return
+	_foil_states[seat] = {"alive": alive, "danger": clampf(danger, 0.0, 1.0), "winner": winner}
 
 
 static func shader_material(path: String, params: Dictionary = {}) -> ShaderMaterial:
@@ -195,23 +221,23 @@ func _build_floor() -> void:
 func _build_dressing() -> void:
 	var iron := MeshKit.new()
 	var brass := MeshKit.new()
+	var plaque_face := MeshKit.new()
 	var t := 0.07
 	var d := 0.16
 	var z := Layout.GLASS_Z - 0.06
 	var well_h := Layout.SPRING - Layout.SILL
 	for i in 4:
 		var cx := Layout.window_x(i)
-		# iron frame set inside the reveal, around the glass
 		iron.box(Vector3(cx - 1.0, Layout.SILL, z), Vector3(t, well_h, d))
 		iron.box(Vector3(cx + 1.0 - t, Layout.SILL, z), Vector3(t, well_h, d))
 		iron.box(Vector3(cx - 1.0, Layout.SILL, z), Vector3(2.0, t, d))
 		iron.box(Vector3(cx - 1.0, Layout.SPRING - t, z), Vector3(2.0, t, d))
-		# channel for the tray of waiting cullet, on the pier beside the window
 		iron.box(Vector3(cx + Layout.GAUGE_DX - Layout.GAUGE_W * 0.5 - 0.025, Layout.SILL, 0.0),
 			Vector3(Layout.GAUGE_W + 0.05, well_h, 0.05))
-		# brass plaque under the window
-		brass.box(Vector3(cx - Layout.PLAQUE_W * 0.5, Layout.PLAQUE_Y - Layout.PLAQUE_H * 0.5, 0.0),
-			Vector3(Layout.PLAQUE_W, Layout.PLAQUE_H, 0.03))
+		brass.box(Vector3(cx - (Layout.PLAQUE_W + 0.06) * 0.5, Layout.PLAQUE_Y - (Layout.PLAQUE_H + 0.05) * 0.5, 0.0),
+			Vector3(Layout.PLAQUE_W + 0.06, Layout.PLAQUE_H + 0.05, 0.024))
+		plaque_face.box(Vector3(cx - (Layout.PLAQUE_W - 0.03) * 0.5, Layout.PLAQUE_Y - (Layout.PLAQUE_H - 0.04) * 0.5, 0.0),
+			Vector3(Layout.PLAQUE_W - 0.03, Layout.PLAQUE_H - 0.04, 0.032))
 	var iron_mat := shader_material("res://src/view/shaders/metal.gdshader", {
 		"noise_tex": Textures.noise(),
 		"base_color": Color(0.055, 0.055, 0.06),
@@ -220,13 +246,21 @@ func _build_dressing() -> void:
 	})
 	var brass_mat := shader_material("res://src/view/shaders/metal.gdshader", {
 		"noise_tex": Textures.noise(),
-		"base_color": Color(0.20, 0.14, 0.06),
-		"metallic": 0.6,
-		"roughness": 0.5,
-		"wear": 0.15,
+		"base_color": Color(0.42, 0.30, 0.12),
+		"metallic": 0.72,
+		"roughness": 0.36,
+		"wear": 0.18,
+	})
+	var plaque_face_mat := shader_material("res://src/view/shaders/metal.gdshader", {
+		"noise_tex": Textures.noise(),
+		"base_color": Color(0.11, 0.085, 0.055),
+		"metallic": 0.5,
+		"roughness": 0.58,
+		"wear": 0.12,
 	})
 	_mesh_node(iron, iron_mat, false)
 	_mesh_node(brass, brass_mat, false)
+	_mesh_node(plaque_face, plaque_face_mat, false)
 
 	# dark backing with the guide grid, and the quatrefoil in the arch that
 	# carries the glazier's colour
@@ -253,7 +287,7 @@ func _build_dressing() -> void:
 		var mark := MeshInstance3D.new()
 		mark.mesh = foil
 		var c := Palette.seat_color(i)
-		mark.material_override = shader_material("res://src/view/shaders/glass.gdshader", {
+		var foil_mat := shader_material("res://src/view/shaders/glass.gdshader", {
 			"glass_colors": Palette.glass_vector3(),
 			"noise_tex": Textures.noise(),
 			"cell_size": Layout.FOIL_R * 2.0,
@@ -263,9 +297,12 @@ func _build_dressing() -> void:
 			"came_width": 0.09,
 			"backlight": 1.4,
 		})
+		mark.material_override = foil_mat
 		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mark.position = Vector3(cx, Layout.SPRING + Layout.FOIL_Y, Layout.GLASS_Z)
 		add_child(mark)
+		_foil_materials.append(foil_mat)
+		_foil_states.append({"alive": true, "danger": 0.0, "winner": false})
 
 
 func _build_candles() -> void:
