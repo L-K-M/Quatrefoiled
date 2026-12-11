@@ -102,6 +102,15 @@ func run() -> void:
 	game._on_round_over(ranks)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
+	var sent_before: Array[int] = game.contest.sent.duplicate()
+	var broken_before: Array[int] = game.contest.broken.duplicate()
+	game.contest.sent = [1, 0, 0, 0] as Array[int]
+	game.contest.broken = [0, 1, 0, 0] as Array[int]
+	game._show_standings("")
+	check("1 row\n" in ui._honours.text + "\n" and "1 row broken" in ui._honours.text and not "1 rows" in ui._honours.text, "an honour of one row says row")
+	game.contest.sent = sent_before
+	game.contest.broken = broken_before
+	game._show_standings("")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
 	game.sfx.stop_all()

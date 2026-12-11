@@ -651,3 +651,8 @@ func test_match() -> void:
 	var honours := m2.awards()
 	check(honours.size() == 2 and honours[0] == ["Most cullet sent", 1, 18] and honours[1] == ["Longest chain", 1, 3],
 		"honours go to the best, ties to the better placed, and an honour nobody earned is left out")
+	var again := playing_round(3)
+	var reused = again.players[0]
+	reused.best_combo = 4
+	reused.begin(0, Defs.SEAT_COLORS[0], again, 9)
+	check(reused.best_combo == 0, "a new round starts with no chain")

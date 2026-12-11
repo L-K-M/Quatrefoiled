@@ -350,7 +350,8 @@ func _show_standings(hint: String) -> void:
 	var honours: Array = []
 	if whole:
 		for award: Array in contest.awards():
-			var amount: String = ["%d rows", "%d rows broken", "%d in a row"][["Most cullet sent", "Best defence", "Longest chain"].find(award[0])] % award[2]
+			var rows_word := "row" if award[2] == 1 else "rows"
+			var amount: String = ["%d " + rows_word, "%d " + rows_word + " broken", "%d in a row"][["Most cullet sent", "Best defence", "Longest chain"].find(award[0])] % award[2]
 			honours.append("%s   ·   %s, %s" % [award[0], Palette.SEAT_NAMES[award[1]], amount])
 	screens.show_results(_result_heading, contest.target, rows, hint, honours)
 

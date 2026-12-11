@@ -53,6 +53,7 @@ func begin(p_index: int, p_color: int, p_host: RefCounted, p_seed: int) -> void:
 	draw_index = 0
 	tray = []
 	combo = 0
+	best_combo = 0
 	lines = 0
 	pieces = 0
 	sent = 0
