@@ -14,6 +14,7 @@ signal restart_pressed
 signal leave_pressed
 signal settings_changed
 signal confirm_pressed
+signal lobby_cancel(device_id: int)
 
 var _dim: ColorRect
 var _heading: Label
@@ -377,7 +378,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				resume_pressed.emit()
 				get_viewport().set_input_as_handled()
 			"lobby":
-				title_pressed.emit()
+				if event is InputEventJoypadButton:
+					lobby_cancel.emit(event.device)
+				else:
+					title_pressed.emit()
 				get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and not _list.accept_enabled:
 		# in the lobby the confirm button belongs to joining; Enter is the keyboard's start key
