@@ -171,13 +171,30 @@ func _build_environment() -> void:
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
-	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.fov = Layout.CAMERA_H_FOV
 	camera.near = Layout.CAMERA_NEAR
 	camera.far = Layout.CAMERA_FAR
 	camera.position = Layout.CAMERA_POS
 	add_child(camera)
 	camera.make_current()
+	get_viewport().size_changed.connect(_frame_camera)
+	_frame_camera()
+
+
+## The hall is composed for 16:9. A narrower window keeps that width and
+## sees more floor and vault; a wider one keeps the height a 16:9 window
+## sees, so the arches and their quatrefoils never leave the top of the
+## screen and the window gains hall at the sides instead.
+func _frame_camera() -> void:
+	var view := get_viewport().get_visible_rect().size
+	if view.y <= 0.0:
+		return
+	if view.x / view.y > Layout.FRAME_ASPECT:
+		var half_h := tan(deg_to_rad(Layout.CAMERA_H_FOV) * 0.5) / Layout.FRAME_ASPECT
+		camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		camera.fov = rad_to_deg(2.0 * atan(half_h))
+	else:
+		camera.keep_aspect = Camera3D.KEEP_WIDTH
+		camera.fov = Layout.CAMERA_H_FOV
 
 
 func _build_room() -> void:

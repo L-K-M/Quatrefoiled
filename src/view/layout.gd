@@ -20,6 +20,7 @@ const HALL_BACK := 22.0
 
 const CAMERA_POS := Vector3(0.0, 2.15, 16.0)
 const CAMERA_H_FOV := 51.6         # horizontal field of view at 16:9
+const FRAME_ASPECT := 16.0 / 9.0   # the shape the hall is composed for
 const CAMERA_NEAR := 0.3
 const CAMERA_FAR := 80.0
 
