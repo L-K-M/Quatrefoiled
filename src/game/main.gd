@@ -148,6 +148,8 @@ func _quit() -> void:
 	set_process(false)
 	set_physics_process(false)
 	sfx.stop_all()
+	for joy in Input.get_connected_joypads():
+		Input.stop_joy_vibration(joy)
 	# Start the drain interval on a fresh frame, even after a long startup frame.
 	await get_tree().process_frame
 	await get_tree().create_timer(0.25).timeout
@@ -220,6 +222,7 @@ func _on_joy_changed(id: int, connected: bool) -> void:
 		if d.kind != Devices.GAMEPAD or d.id != id:
 			continue
 		devices.erase(d)
+		Input.stop_joy_vibration(id)
 		var seat := seats.find(d)
 		if seat >= 0:
 			seats[seat] = null
@@ -438,6 +441,17 @@ func _sounds_of_play() -> void:
 				sfx.play("drop" if seats[i].pad.hard else "set", i, -9.0)
 
 
+## Buzzes the gamepad seated at `seat`, if there is one. Keyboard seats and
+## bots stay silent.
+func _rumble(seat: int, weak: float, strong: float, duration: float) -> void:
+	if attract or seat < 0 or seat >= seats.size():
+		return
+	var d = seats[seat]
+	if d == null or d.kind != Devices.GAMEPAD:
+		return
+	Input.start_joy_vibration(d.id, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
+
+
 func _on_event(e: Dictionary) -> void:
 	var quiet := attract
 	match e.type:
@@ -486,6 +500,7 @@ func _on_event(e: Dictionary) -> void:
 			views[e.player].jolt(e.rows)
 			if e.from >= 0:
 				views[e.player].show_foiled(e.rows, e.from)
+			_rumble(e.player, 0.15 + 0.08 * mini(e.rows, 8), 0.35 + 0.08 * mini(e.rows, 8), 0.12 + 0.04 * mini(e.rows, 8))
 			_shake += 0.04 * e.rows
 			if not quiet:
 				sfx.play("land", e.player, -4.0 + minf(e.rows, 6) * 0.5)
@@ -511,6 +526,7 @@ func _on_event(e: Dictionary) -> void:
 			for i in Defs.WELL_W * Defs.WELL_H:
 				colors.append(Palette.GLASS[w.cells[i]] if w.cells[i] != Defs.EMPTY else Palette.seat_color(e.player) * 0.4)
 			fx.shatter_window(Vector3(Layout.window_x(e.player) - 1.0, Layout.SILL, Layout.GLASS_Z), Layout.CELL, Defs.WELL_W, Defs.WELL_H, colors)
+			_rumble(e.player, 1.0, 1.0, 0.6)
 			_shake += 0.7
 			if not quiet:
 				sfx.play("out", e.player)
