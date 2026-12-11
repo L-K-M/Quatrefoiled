@@ -33,6 +33,7 @@ const US_NAMES := {
 class Device:
 	var kind := 0
 	var id := 0
+	var number := 0
 	var title := ""
 	var help := ""
 	var keys: Array = []
@@ -54,11 +55,13 @@ static func make_keyboard(layout: int) -> Device:
 	return d
 
 
-static func make_gamepad(joy: int) -> Device:
+## `number` is the pad's place among those present (see next_pad_number()).
+static func make_gamepad(joy: int, number: int = 1) -> Device:
 	var d := Device.new()
 	d.kind = GAMEPAD
 	d.id = joy
-	d.title = "Gamepad %d" % (joy + 1)
+	d.number = number
+	d.title = "Gamepad %d" % number
 	d.help = "Stick or D-pad move   A turn   B turn back   X drop   Y swap"
 	return d
 
@@ -106,6 +109,18 @@ static func layout_help(keys: Array) -> String:
 	]
 
 
+## The lowest gamepad number from 1 up not used by a device in `devices`.
+static func next_pad_number(devices: Array) -> int:
+	var used := {}
+	for d in devices:
+		if d is Device and d.kind == GAMEPAD:
+			used[d.number] = true
+	var number := 1
+	while used.has(number):
+		number += 1
+	return number
+
+
 ## The keyboard layouts plus a device for every connected gamepad.
 static func scan() -> Array:
 	var out: Array = []
@@ -113,7 +128,7 @@ static func scan() -> Array:
 		out.append(make_keyboard(i))
 	var pads := Input.get_connected_joypads()
 	for n in pads.size():
-		out.append(make_gamepad(pads[n]))
+		out.append(make_gamepad(pads[n], n + 1))
 	return out
 
 
