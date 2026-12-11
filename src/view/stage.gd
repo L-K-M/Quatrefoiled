@@ -176,22 +176,21 @@ func _build_camera() -> void:
 	camera.position = Layout.CAMERA_POS
 	add_child(camera)
 	camera.make_current()
-	get_viewport().size_changed.connect(_frame_camera)
-	_frame_camera()
+	get_viewport().size_changed.connect(fit_camera)
+	fit_camera()
 
 
-## The hall is composed for 16:9. A narrower window keeps that width and
-## sees more floor and vault; a wider one keeps the height a 16:9 window
-## sees, so the arches and their quatrefoils never leave the top of the
-## screen and the window gains hall at the sides instead.
-func _frame_camera() -> void:
-	var view := get_viewport().get_visible_rect().size
-	if view.y <= 0.0:
+func fit_camera(viewport_size: Vector2 = Vector2.ZERO) -> void:
+	if camera == null:
 		return
-	if view.x / view.y > Layout.FRAME_ASPECT:
-		var half_h := tan(deg_to_rad(Layout.CAMERA_H_FOV) * 0.5) / Layout.FRAME_ASPECT
+	var vp_size := viewport_size if viewport_size.x > 0.0 and viewport_size.y > 0.0 else get_viewport().get_visible_rect().size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		return
+	var aspect := vp_size.x / vp_size.y
+	var base_aspect := 16.0 / 9.0
+	if aspect > base_aspect:
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		camera.fov = rad_to_deg(2.0 * atan(half_h))
+		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(Layout.CAMERA_H_FOV) * 0.5) / base_aspect))
 	else:
 		camera.keep_aspect = Camera3D.KEEP_WIDTH
 		camera.fov = Layout.CAMERA_H_FOV
@@ -227,6 +226,10 @@ func _build_room() -> void:
 		poly.append(Vector2(cx + half, Layout.HALL_TOP))
 		poly.append(Vector2(cx - half, Layout.HALL_TOP))
 		kit.extrude(poly, z0, Layout.WALL_Z)
+	var outer_left := Layout.window_x(0) - Layout.PITCH * 0.5
+	var outer_right := Layout.window_x(3) + Layout.PITCH * 0.5
+	kit.box(Vector3(-hw, Layout.SPRING, z0), Vector3(outer_left + hw, Layout.HALL_TOP - Layout.SPRING, Layout.WALL_DEPTH))
+	kit.box(Vector3(outer_right, Layout.SPRING, z0), Vector3(hw - outer_right, Layout.HALL_TOP - Layout.SPRING, Layout.WALL_DEPTH))
 	# ceiling, side walls, back wall
 	kit.box(Vector3(-hw, Layout.HALL_TOP, z0), Vector3(hw * 2.0, 0.4, depth))
 	kit.box(Vector3(-hw - 0.5, -0.3, z0), Vector3(0.5, Layout.HALL_TOP + 0.7, depth))

@@ -184,6 +184,12 @@ func run() -> void:
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "back to lobby returns with seats preserved")
+	game.stage.fit_camera(Vector2(1920, 1080))
+	check(game.stage.camera.keep_aspect == Camera3D.KEEP_WIDTH, "16:9 keeps horizontal camera aspect")
+	game.stage.fit_camera(Vector2(1280, 800))
+	check(game.stage.camera.keep_aspect == Camera3D.KEEP_WIDTH, "16:10 keeps horizontal camera aspect")
+	game.stage.fit_camera(Vector2(2560, 1080))
+	check(game.stage.camera.keep_aspect == Camera3D.KEEP_HEIGHT and absf(game.stage.camera.fov - 30.425) < 0.05, "ultrawide switches to vertical camera aspect to avoid clipping arches")
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()
