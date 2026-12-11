@@ -318,8 +318,7 @@ func _set_paused(value: bool) -> void:
 func _on_round_over(ranks: Array[int]) -> void:
 	for view in views:
 		view.refresh()
-		view.status_label.visible = false
-		view.clear_foiled()
+		view.finish_round()
 	if attract:
 		_attract_timer = 5.0
 		return

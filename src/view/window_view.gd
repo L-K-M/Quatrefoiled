@@ -11,6 +11,7 @@ const MeshKit = preload("res://src/view/mesh_kit.gd")
 
 const LABEL_PIXEL := 0.0025        # metres per font pixel on the labels
 const MAX_TRAY := 24
+const FOILED_GRACE_TICKS := Defs.TPS * 5 / 2
 const PROJ_SIZE := 80              # the projector image is square; the well fills its middle
 const PROJ_CELL := 4
 const FREE := 32                   # flag: pane is not part of the window grid
@@ -48,7 +49,7 @@ var _tray_key := -1
 var shake_scale := 1.0
 var _foiled_time := 0.0
 var _foiled_span := 1.0
-var _foiled_since := 99.0
+var _foiled_tick := 0
 var _foiled_from := -1
 var _base_position := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
@@ -190,6 +191,12 @@ func set_out(rank: int) -> void:
 
 ## A rival's cullet has landed: say who did it. A bigger hit is bigger news.
 func show_foiled(rows: int, from_seat: int) -> void:
+	_foiled_tick = player.now()
+	_foiled_from = from_seat
+	_show_foiled(rows, from_seat)
+
+
+func _show_foiled(rows: int, from_seat: int) -> void:
 	var tint := Palette.seat_color(from_seat).lerp(Color(1.0, 1.0, 1.0), 0.62)
 	var size := 100 if rows <= 1 else (150 if rows <= 3 else 200)
 	foiled_label.text = "FOILED"
@@ -215,28 +222,37 @@ func show_foiled(rows: int, from_seat: int) -> void:
 	_foiled_scrim.visible = true
 	_foiled_span = 0.8 if rows <= 1 else (1.15 if rows <= 3 else 1.6)
 	_foiled_time = _foiled_span
-	_foiled_since = 0.0
-	_foiled_from = from_seat
 
 
 ## The window went down just after a rival's cullet landed: keep that on
 ## screen, large, above the placing. A window that topped out on its own
 ## has nobody to blame and shows nothing.
 func hold_foiled() -> void:
-	if _foiled_from < 0 or _foiled_since > 2.5:
+	if _foiled_from < 0 or player.now() - _foiled_tick > FOILED_GRACE_TICKS:
+		_hide_foiled()
 		return
-	show_foiled(4, _foiled_from)
+	_show_foiled(4, _foiled_from)
 	_foiled_span = 2.8
 	_foiled_time = _foiled_span
 
 
+## Clear transient messages while leaving an attributed top-out on its well.
+func finish_round() -> void:
+	if player.alive or not foiled_label.visible:
+		status_label.visible = false
+		clear_foiled()
+
+
 func clear_foiled() -> void:
+	_hide_foiled()
+	_foiled_from = -1
+
+
+func _hide_foiled() -> void:
 	foiled_label.visible = false
 	foiled_by_label.visible = false
 	_foiled_scrim.visible = false
 	_foiled_time = 0.0
-	_foiled_since = 99.0
-	_foiled_from = -1
 
 
 ## Glass marks are stronger for players who cannot rely on hue.
@@ -389,12 +405,11 @@ func _process(delta: float) -> void:
 
 ## The FOILED announcement settles from a slightly larger size, holds, then fades.
 func _update_foiled(delta: float) -> void:
-	_foiled_since += delta
 	if _foiled_time <= 0.0:
 		return
 	_foiled_time -= delta
 	if _foiled_time <= 0.0:
-		clear_foiled()
+		_hide_foiled()
 		return
 	var t := 1.0 - _foiled_time / _foiled_span
 	var pop := pow(maxf(1.0 - t / 0.16, 0.0), 2.0) * 0.25 * flash_scale

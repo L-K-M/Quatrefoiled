@@ -40,6 +40,19 @@ func key(code: Key) -> void:
 	root.push_input(event)
 
 
+func check_foiled(game: Main) -> void:
+	var view = game.views[3]
+	view.show_foiled(1, 1)
+	view._update_foiled(1.0)
+	check(not view.foiled_label.visible, "the live one-row alert fades")
+	game.round.tick += 60
+	game.round.players[3].alive = false
+	view.set_out(2)
+	view.hold_foiled()
+	check(view.foiled_label.visible and view.foiled_by_label.text == "BY SAPPHIRE",
+		"a recent attack is still attributed after its live alert fades")
+
+
 func run() -> void:
 	var game := Main.new()
 	root.add_child(game)
@@ -81,11 +94,26 @@ func run() -> void:
 	check(game.paused and ui.mode() == "pause", "escape pauses play")
 	button(JOY_BUTTON_B)
 	check(not game.paused and ui.mode() == "", "B resumes play")
-	var ranks: Array[int] = [1, 2, 3, 4]
+	var ranks: Array[int] = [1, 4, 3, 2]
+	check_foiled(game)
+	var expired = game.views[2]
+	expired.show_foiled(5, 0)
+	game.round.tick += 151
+	game.round.players[2].alive = false
+	expired.set_out(3)
+	expired.hold_foiled()
+	check(not expired.foiled_label.visible, "tick-expired attacks are not attributed")
+	game.views[0].show_foiled(2, 1)
 	game._on_round_over(ranks)
+	check(game.views[3].status_label.visible and game.views[3].foiled_label.visible,
+		"the last top-out keeps its placing and attribution on results")
+	check(not game.views[0].foiled_label.visible, "a surviving seat's live alert clears for results")
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.PLAYING, "A starts the next round")
+	game.views[3].hold_foiled()
+	check(not game.views[3].status_label.visible and not game.views[3].foiled_label.visible,
+		"a new round clears the previous placing and attacker")
 	game._on_round_over(ranks)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
