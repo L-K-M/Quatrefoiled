@@ -43,7 +43,8 @@ var _vis_py := 0.0
 var _snap := true
 var _cells: Array = []
 var _lift := 0.0
-var _shake := 0.0
+var _jolt_offset := 0.0
+var _jolt_velocity := 0.0
 var _tray_key := -1
 var shake_scale := 1.0
 var _foiled_time := 0.0
@@ -51,7 +52,6 @@ var _foiled_span := 1.0
 var _foiled_since := 99.0
 var _foiled_from := -1
 var _base_position := Vector3.ZERO
-var _rng := RandomNumberGenerator.new()
 
 
 ## Builds the window once. `bind` gives it the glazier to show.
@@ -59,7 +59,6 @@ func setup(p_seat: int) -> void:
 	seat = p_seat
 	_base_position = Vector3(Layout.window_x(seat) - 1.0, Layout.SILL, Layout.GLASS_Z)
 	position = _base_position
-	_rng.seed = seat * 977 + 13
 	if _quad == null:
 		_quad = MeshKit.unit_quad()
 	var base := ShaderMaterial.new()
@@ -101,7 +100,9 @@ func bind(p_player, caption: String, score: int) -> void:
 	clear_foiled()
 	_tray_key = -1
 	_lift = 0.0
-	_shake = 0.0
+	_jolt_offset = 0.0
+	_jolt_velocity = 0.0
+	position = _base_position
 	_snap = true
 	refresh()
 
@@ -380,11 +381,22 @@ func _process(delta: float) -> void:
 	_update_flash()
 	_update_tray()
 	_lift = move_toward(_lift, 0.0, delta * 7.0)
-	_shake = move_toward(_shake, 0.0, delta * 3.0)
 	_update_foiled(delta)
 	_panes_node.position = Vector3(0, -_lift * Layout.CELL, 0)
-	var jolt := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * _shake * shake_scale * 0.02
-	position = _base_position + jolt
+	# The jolt is a damped spring back to the base position, vertical
+	# only. Substeps of at most 1/240 s keep it the same at any frame
+	# rate; the frame's travel is clamped to 1/30 s.
+	if shake_scale == 0.0:
+		_jolt_offset = 0.0
+		_jolt_velocity = 0.0
+	else:
+		var step := minf(delta, 1.0 / 30.0)
+		var steps := maxi(1, ceili(step * 240.0))
+		var h := step / float(steps)
+		for i in steps:
+			_jolt_velocity += (-900.0 * _jolt_offset - 30.0 * _jolt_velocity) * h
+			_jolt_offset += _jolt_velocity * h
+	position = _base_position + Vector3(0.0, _jolt_offset, 0.0)
 
 
 ## The FOILED announcement settles from a slightly larger size, holds, then fades.
@@ -475,9 +487,10 @@ func _update_tray() -> void:
 
 
 ## Cullet has landed: the stack rises into place and the window jolts.
+## The kick is tuned so the first dip is about 0.02 * strength metres.
 func jolt(rows: int) -> void:
 	_lift = minf(float(rows), 6.0)
-	_shake = minf(0.4 + 0.12 * rows, 1.2)
+	_jolt_velocity -= 1.2 * minf(0.4 + 0.12 * rows, 1.2) * shake_scale
 
 
 func snap_piece() -> void:

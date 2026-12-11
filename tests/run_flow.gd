@@ -91,6 +91,61 @@ func run() -> void:
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
+	# Shake: the camera moves smoothly, and a jolted window springs
+	# down and settles back on its base.
+	# A steady strong shake over two seconds at 60 fps: each frame's offset
+	# follows on from the last (fresh random offsets would not correlate).
+	game.settings.shake = 1.0
+	var offsets: Array[float] = []
+	for i in 120:
+		game._shake = 1.5
+		game._process(1.0 / 60.0)
+		offsets.append(game.stage.camera.h_offset)
+	var mean := 0.0
+	for v in offsets:
+		mean += v / offsets.size()
+	var lagged := 0.0
+	var spread := 0.0
+	for i in offsets.size():
+		spread += (offsets[i] - mean) * (offsets[i] - mean)
+		if i > 0:
+			lagged += (offsets[i] - mean) * (offsets[i - 1] - mean)
+	check(spread > 0.0 and lagged / spread > 0.5, "strong camera shake moves smoothly from frame to frame (r = %.2f)" % (lagged / maxf(spread, 0.000001)))
+	game.settings.shake = 0.0
+	game._process(1.0 / 60.0)
+	check(game.stage.camera.h_offset == 0.0 and game.stage.camera.v_offset == 0.0, "camera does not move when shake is off")
+	game.settings.shake = 1.0
+	var view = game.views[0]
+	view.shake_scale = 1.0
+	view.jolt(4)
+	var dipped := false
+	var deepest := 0.0
+	var turns := 0
+	var last_y: float = view.position.y
+	var last_step := 0.0
+	for i in 36:
+		view._process(1.0 / 60.0)
+		if view.position.y < view._base_position.y:
+			dipped = true
+			deepest = maxf(deepest, view._base_position.y - view.position.y)
+		var step: float = view.position.y - last_y
+		if absf(step) > 0.0001:
+			if last_step != 0.0 and signf(step) != signf(last_step):
+				turns += 1
+			last_step = step
+		last_y = view.position.y
+	check(dipped and deepest > 0.01 and deepest < 0.025, "jolted window dips down by about the old maximum")
+	check(turns <= 4, "jolted window swings back like a spring, not jitter (%d turns)" % turns)
+	check(absf(view.position.y - view._base_position.y) < 0.0005, "jolted window is back on its base after 0.6 s")
+	view.shake_scale = 0.0
+	view.jolt(4)
+	var still := true
+	for i in 36:
+		view._process(1.0 / 60.0)
+		if view.position != view._base_position:
+			still = false
+	check(still, "window does not move when shake is off")
+	view.shake_scale = 1.0
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()

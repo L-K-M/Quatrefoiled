@@ -41,6 +41,8 @@ var attract := true
 
 var _seed := 1
 var _shake := 0.0
+var _shake_time := 0.0
+var _shake_noise := FastNoiseLite.new()
 var _result_timer := 0.0
 var _attract_timer := 0.0
 var _last_clear := {}
@@ -69,6 +71,9 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(_quit)
 	_rng.randomize()
+	_shake_noise.frequency = 1.0
+	_shake_noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	_shake_noise.seed = 12345
 	settings = Settings.new()
 	if not settings.load_file():
 		settings.quality = Settings.default_quality()
@@ -524,9 +529,14 @@ func _process(delta: float) -> void:
 		return
 	_frame += 1
 	_shake = move_toward(_shake, 0.0, delta * 2.2)
-	var amount := minf(_shake, 1.5) * 0.012 * settings.shake
-	stage.camera.h_offset = _rng.randf_range(-amount, amount)
-	stage.camera.v_offset = _rng.randf_range(-amount, amount)
+	_shake_time += delta
+	# Smooth noise of about 8 Hz sampled by elapsed time, scaled by the
+	# squared trauma: a small shake is subtle, a big one reaches the old
+	# peak, and the motion does not depend on the frame rate.
+	var trauma := minf(_shake, 1.5) / 1.5
+	var amount := trauma * trauma * 1.5 * 0.012 * settings.shake
+	stage.camera.h_offset = _shake_noise.get_noise_2d(_shake_time * 12.0, 0.0) * amount
+	stage.camera.v_offset = _shake_noise.get_noise_2d(_shake_time * 12.0, 73.0) * amount
 	if paused:
 		pass
 	elif state == PLAYING:
