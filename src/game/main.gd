@@ -22,6 +22,7 @@ const ROUND_END := 3
 const MATCH_END := 4
 const BOT_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 const COUNT_TICKS := 60
+const STANDINGS_DELAY := 2.0       # seconds the end of a round stays in view before the standings
 
 var settings: Settings
 var stage: Node3D
@@ -42,6 +43,7 @@ var attract := true
 var _seed := 1
 var _shake := 0.0
 var _result_timer := 0.0
+var _standings_delay := 0.0
 var _attract_timer := 0.0
 var _last_clear := {}
 var _watch: Array = []
@@ -309,6 +311,8 @@ func _set_paused(value: bool) -> void:
 	paused = value
 	if paused:
 		screens.show_pause(settings)
+	elif state == ROUND_END and _standings_delay > 0.0:
+		screens.hide_all()
 	elif state == ROUND_END or state == MATCH_END:
 		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "")
 	else:
@@ -318,9 +322,8 @@ func _set_paused(value: bool) -> void:
 func _on_round_over(ranks: Array[int]) -> void:
 	for view in views:
 		view.refresh()
-		view.status_label.visible = false
-		view.clear_foiled()
 	if attract:
+		_clear_window_labels()
 		_attract_timer = 5.0
 		return
 	contest.record(ranks)
@@ -328,11 +331,19 @@ func _on_round_over(ranks: Array[int]) -> void:
 		views[i].set_score(contest.scores[i])
 	state = ROUND_END
 	_result_timer = 10.0
+	# The last shatter, its placing and any FOILED stay readable for a moment
+	# before the standings cover the windows.
+	_standings_delay = STANDINGS_DELAY
 	var winner: int = ranks.find(1)
 	sfx.play("win", winner, -2.0)
 	_result_heading = "%s TAKES THE ROUND" % Palette.SEAT_NAMES[winner].to_upper()
-	_show_standings("")
 	screens.set_hud("")
+
+
+func _clear_window_labels() -> void:
+	for view in views:
+		view.status_label.visible = false
+		view.clear_foiled()
 
 
 func _show_standings(hint: String) -> void:
@@ -531,6 +542,11 @@ func _process(delta: float) -> void:
 		pass
 	elif state == PLAYING:
 		_update_hud()
+	elif state == ROUND_END and _standings_delay > 0.0:
+		_standings_delay -= delta * _speed
+		if _standings_delay <= 0.0:
+			_clear_window_labels()
+			_show_standings("")
 	elif state == ROUND_END:
 		_result_timer -= delta * _speed
 		if contest.finished():
