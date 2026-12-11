@@ -312,6 +312,10 @@ func show_results(heading: String, target: int, rows: Array, hint: String) -> vo
 	_hint.text = hint
 
 
+func add_results_detail(detail: String) -> void:
+	_sub.text += "\n" + detail
+
+
 ## Drops the message in the middle of the screen at once.
 func clear_center() -> void:
 	_center_time = 0.0

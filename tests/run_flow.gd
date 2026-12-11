@@ -106,14 +106,12 @@ func test_final_foiled(game: Main) -> void:
 	game._on_event({"type": "out", "player": 1, "rank": 2})
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
-	check(game.views[1].foiled_label.visible and game.views[1].status_label.visible,
-		"the final top-out retains its culprit and placing on the results screen")
-	check(not game.views[2].foiled_label.visible and game.views[2].status_label.visible,
-		"a natural top-out retains its placing without a culprit")
+	check(game.screens._sub.text.contains("Sapphire finished 2nd · Foiled by Ruby"),
+		"results give the final top-out an unobstructed placing and attacker")
 	game._after_results()
-	check(not game.views[1].foiled_label.visible and not game.views[1].status_label.visible,
-		"the next round clears the previous attribution and placing")
-
+	game._on_event({"type": "out", "player": 1, "rank": 2})
+	game._on_round_over(ranks)
+	check(not game.screens._sub.text.contains("Foiled by"), "a natural top-out has no attacker in results")
 	game._enter_title()
 	game._on_event({"type": "cullet", "player": 1, "rows": 4, "from": 0})
 	game._on_event({"type": "out", "player": 1, "rank": 2})
