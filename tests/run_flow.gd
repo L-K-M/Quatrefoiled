@@ -319,6 +319,29 @@ func run() -> void:
 	check(game.stage.camera.keep_aspect == Camera3D.KEEP_WIDTH, "16:10 keeps horizontal camera aspect")
 	game.stage.fit_camera(Vector2(2560, 1080))
 	check(game.stage.camera.keep_aspect == Camera3D.KEEP_HEIGHT and absf(game.stage.camera.fov - 30.425) < 0.05, "ultrawide switches to vertical camera aspect to avoid clipping arches")
+	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
+	# A burst of clicks and sets at a window does not cut off its shatter, and
+	# sounds that belong to no window play in the middle of the hall.
+	var sfx = game.sfx
+	for i in 300:
+		if not sfx._streams.is_empty():
+			break
+		await process_frame
+	var shatter = sfx._streams["shatter4"]
+	sfx.play("shatter4", 0)
+	for i in 12:
+		sfx.play("tick", 0)
+	for i in 5:
+		sfx.play("set", 0)
+	var kept := false
+	for p in sfx._voices[0]:
+		kept = kept or (p.stream == shatter and p.playing)
+	check(kept, "clicks and sets at a window do not cut off its shatter")
+	sfx.play("count")
+	var middle := false
+	for p in sfx._hall:
+		middle = middle or p.stream == sfx._streams["count"]
+	check(middle, "the count-in plays in the middle of the hall")
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()
