@@ -82,10 +82,19 @@ func run() -> void:
 	button(JOY_BUTTON_B)
 	check(not game.paused and ui.mode() == "", "B resumes play")
 	var ranks: Array[int] = [1, 2, 3, 4]
+	game._on_event({"type": "out", "player": 2, "rank": 3})
+	game._on_event({"type": "cullet", "player": 1, "rows": 4, "from": 0})
+	game._on_event({"type": "out", "player": 1, "rank": 2})
 	game._on_round_over(ranks)
+	check(game.views[1].foiled_label.visible and game.views[1].status_label.visible,
+		"the final top-out retains its culprit and placing on the results screen")
+	check(not game.views[2].foiled_label.visible and game.views[2].status_label.visible,
+		"a natural top-out retains its placing without a culprit")
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.PLAYING, "A starts the next round")
+	check(not game.views[1].foiled_label.visible and not game.views[1].status_label.visible,
+		"the next round clears the previous attribution and placing")
 	game._on_round_over(ranks)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
