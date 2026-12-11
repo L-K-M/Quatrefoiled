@@ -1,0 +1,365 @@
+extends Control
+## Everything drawn over the hall: the title, the lobby, help, settings,
+## the pause menu, results, and the few words of the in-game HUD.
+
+const OptionList = preload("res://src/ui/option_list.gd")
+const Palette = preload("res://src/view/palette.gd")
+
+signal play_pressed
+signal quit_pressed
+signal start_pressed
+signal resume_pressed
+signal restart_pressed
+signal leave_pressed
+signal settings_changed
+signal confirm_pressed
+
+var _dim: ColorRect
+var _heading: Label
+var _sub: Label
+var _body: Label
+var _list: OptionList
+var _hint: Label
+var _hud_top: Label
+var _hud_center: Label
+var _mark: Control
+var _center_time := 0.0
+var _mode := ""
+var _return_to := ""
+var _settings: RefCounted
+var _display: Font
+var _text: Font
+var _seats: Array = []
+var _seat_rows: Array[int] = []
+
+## Four glass foils in the four seat colours, leaded together: the game's mark.
+class FoilMark extends Control:
+	var tints: Array[Color] = []
+
+	func _draw() -> void:
+		var lobe := minf(size.x, size.y) * 0.25 - 2.0
+		var centre := size * 0.5
+		var lead := Color(0.05, 0.052, 0.058)
+		for k in 4:
+			var dir := Vector2(cos(PI * 0.5 * k), sin(PI * 0.5 * k))
+			var points := PackedVector2Array([centre])
+			for i in 17:
+				var a := PI * 0.5 * k - PI * 0.5 + PI * float(i) / 16.0
+				points.append(centre + dir * lobe + Vector2(cos(a), sin(a)) * lobe)
+			draw_colored_polygon(points, tints[k])
+			points.append(centre)
+			draw_polyline(points, lead, 2.5, true)
+
+
+const HELP := "Glass falls into your window. Fill a row and it shatters.
+
+The piece that completes a row decides where the shards fly: they go to the window of that glass's colour. Clear glass scatters to every rival.
+
+Two pieces wait on your table. Swap them at any time; the one you put back falls next.
+
+Shards wait in the tray beside a window, then rise as cullet. Your own shatters break waiting cullet first. A single row only breaks one waiting row; doubles, triples and fours fly, and rows cleared on consecutive drops fly further. Cullet that lands is a hit: the window is foiled, and the name says by whom.
+
+After a minute the tide comes in: cullet rises in every window, faster and faster. The last window standing wins the round. Rounds score 4, 3, 2, 1; first to the target takes the match."
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = 0.0
+	offset_bottom = 0.0
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_display = _variation("res://assets/fonts/Cinzel-VF.ttf", 600, 6)
+	_text = _variation("res://assets/fonts/EBGaramond-VF.ttf", 500, 0)
+
+	_dim = ColorRect.new()
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.offset_left = 0.0
+	_dim.offset_top = 0.0
+	_dim.offset_right = 0.0
+	_dim.offset_bottom = 0.0
+	_dim.color = Color(0.0, 0.0, 0.0, 0.0)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dim)
+
+	_hud_top = _label(_display, 24, Color(0.93, 0.82, 0.55))
+	_place(_hud_top, Control.PRESET_CENTER_TOP, -600, 12, 600, 50)
+	_hud_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_top.visible = false
+
+	_hud_center = _label(_display, 84, Color(1.0, 0.92, 0.72))
+	_place(_hud_center, Control.PRESET_CENTER, -800, -70, 800, 70)
+	_hud_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hud_center.visible = false
+
+	_heading = _label(_display, 96, Color(0.96, 0.83, 0.50))
+	_place(_heading, Control.PRESET_CENTER_TOP, -900, 96, 900, 236)
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	_sub = _label(_text, 30, Color(0.86, 0.82, 0.74))
+	_place(_sub, Control.PRESET_CENTER_TOP, -900, 236, 900, 290)
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	_body = _label(_text, 27, Color(0.90, 0.87, 0.80))
+	_place(_body, Control.PRESET_CENTER_TOP, -470, 110, 470, 800)
+	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_body.visible = false
+
+	_mark = FoilMark.new()
+	_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in 4:
+		_mark.tints.append(Palette.seat_color(k).linear_to_srgb().lerp(Color(1.0, 1.0, 1.0), 0.08))
+	_place(_mark, Control.PRESET_CENTER_TOP, -28, 298, 28, 354)
+	_mark.visible = false
+
+	_list = OptionList.new()
+	_list.font = _text
+	_list.font_size = 32
+	_list.row_height = 50.0
+	_place(_list, Control.PRESET_CENTER, -330, -170, 330, 430)
+	_list.changed.connect(_on_changed)
+
+	_hint = _label(_text, 24, Color(0.78, 0.74, 0.66))
+	_place(_hint, Control.PRESET_CENTER_BOTTOM, -800, -100, 800, -28)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+## Adds a control under a layout preset, with its edges given as offsets
+## from the preset's anchor.
+func _place(control: Control, preset: Control.LayoutPreset, left: float, top: float, right: float, bottom: float) -> void:
+	control.set_anchors_preset(preset)
+	control.offset_left = left
+	control.offset_top = top
+	control.offset_right = right
+	control.offset_bottom = bottom
+	add_child(control)
+
+
+func _variation(path: String, weight: int, spacing: int) -> Font:
+	var base: FontFile = load(path)
+	var fv := FontVariation.new()
+	fv.base_font = base
+	fv.variation_opentype = {"wght": weight}
+	fv.spacing_glyph = spacing
+	return fv
+
+
+func _label(font: Font, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	label.add_theme_constant_override("outline_size", 8)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+func _process(delta: float) -> void:
+	if _center_time > 0.0:
+		_center_time -= delta
+		_hud_center.modulate.a = clampf(_center_time / 0.4, 0.0, 1.0)
+		if _center_time <= 0.0:
+			_hud_center.visible = false
+
+
+func mode() -> String:
+	return _mode
+
+
+func _open(mode: String, dim: float) -> void:
+	_mode = mode
+	_dim.color = Color(0.0, 0.0, 0.0, dim)
+	_list.clear()
+	_list.visible = true
+	_list.accept_enabled = true
+	_list.offset_top = -170.0
+	_list.offset_bottom = 430.0
+	_body.visible = false
+	_heading.visible = true
+	_sub.visible = true
+	_hint.visible = true
+	_hud_center.visible = false
+	_center_time = 0.0
+	_mark.visible = mode == "title"
+
+
+func hide_all() -> void:
+	_mode = ""
+	_dim.color = Color(0.0, 0.0, 0.0, 0.0)
+	_list.visible = false
+	_list.clear()
+	_heading.visible = false
+	_sub.visible = false
+	_body.visible = false
+	_hint.visible = false
+	_mark.visible = false
+
+
+func show_title() -> void:
+	_open("title", 0.42)
+	_heading.text = "QUATREFOILED"
+	_sub.text = "A falling-glass contest for up to four players"
+	_list.add_action("Play", func(): play_pressed.emit())
+	_list.add_action("How to play", func(): show_help("title"))
+	_list.add_action("Settings", func(): show_settings(_settings, "title"))
+	_list.add_action("Quit", func(): quit_pressed.emit())
+	_hint.text = "Arrows or D-pad to choose   Enter or A to confirm"
+
+
+func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
+	_settings = settings
+	_seats = seats
+	_open("lobby", 0.5)
+	_list.accept_enabled = false
+	_heading.text = "TAKE A SEAT"
+	_sub.text = "Press any of your game buttons to join. Windows without a player are filled by bots."
+	_seat_rows = []
+	for i in 4:
+		_seat_rows.append(_list.add_text("%s window" % Palette.SEAT_NAMES[i], _seat_text(i)))
+	_list.add_option("Bot skill", ["Easy", "Normal", "Hard"], settings.bot_level)
+	_list.add_option("Match length", ["First to 5", "First to 10", "First to 15"], settings.target_index)
+	_list.add_action("Start match", func(): start_pressed.emit())
+	_list.focus = 4
+	_hint.text = ready_hint
+
+
+func _seat_text(seat: int) -> String:
+	var d = _seats[seat]
+	return d.title if d != null else "Bot"
+
+
+func refresh_lobby(ready_hint: String) -> void:
+	if _mode != "lobby":
+		return
+	for i in 4:
+		_list.set_text(_seat_rows[i], _seat_text(i))
+	_hint.text = ready_hint
+
+
+func show_help(return_to: String) -> void:
+	_return_to = return_to
+	_open("help", 0.72)
+	_heading.visible = false
+	_sub.visible = false
+	_body.text = HELP
+	_body.visible = true
+	_list.offset_top = 290.0
+	_list.offset_bottom = 380.0
+	_list.add_action("Back", func(): _go_back())
+	_hint.text = "Enter, A or Esc to go back"
+
+
+func show_settings(settings: RefCounted, return_to: String) -> void:
+	_settings = settings
+	_return_to = return_to
+	_open("settings", 0.72)
+	_heading.text = "SETTINGS"
+	_sub.text = ""
+	var steps: Array = []
+	for i in 11:
+		steps.append("%d%%" % (i * 10))
+	_list.add_option("Volume", steps, int(round(settings.master * 10.0)))
+	_list.add_option("Effects", steps, int(round(settings.effects * 10.0)))
+	_list.add_option("Music", steps, int(round(settings.music * 10.0)))
+	_list.add_option("Quality", ["Low", "Medium", "High", "Ultra"], settings.quality)
+	_list.add_option("Fullscreen", ["Off", "On"], 1 if settings.fullscreen else 0)
+	_list.add_option("Screen shake", ["Off", "Gentle", "Full"], int(round(settings.shake * 2.0)))
+	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
+	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
+	_list.add_action("Back", func(): _go_back())
+	_hint.text = "Left and right change a setting   Enter, A or Esc to go back"
+
+
+func show_pause() -> void:
+	_open("pause", 0.6)
+	_heading.text = "PAUSED"
+	_sub.text = ""
+	_list.add_action("Resume", func(): resume_pressed.emit())
+	_list.add_action("Restart match", func(): restart_pressed.emit())
+	_list.add_action("Settings", func(): show_settings(_settings, "pause"))
+	_list.add_action("Leave match", func(): leave_pressed.emit())
+	_hint.text = "Esc or Start to resume"
+
+
+func show_results(heading: String, lines: String, hint: String) -> void:
+	_open("results", 0.55)
+	_list.visible = false
+	_heading.text = heading
+	_sub.text = lines
+	_sub.add_theme_font_size_override("font_size", 32)
+	_hint.text = hint
+
+
+## Drops the message in the middle of the screen at once.
+func clear_center() -> void:
+	_center_time = 0.0
+	_hud_center.visible = false
+
+
+func set_hint(text: String) -> void:
+	_hint.text = text
+
+
+func set_hud(top: String) -> void:
+	_hud_top.text = top
+	_hud_top.visible = top != ""
+
+
+## A short message in the middle of the screen that fades out.
+func flash_center(text: String, seconds: float = 1.2) -> void:
+	_hud_center.text = text
+	_hud_center.visible = true
+	_hud_center.modulate.a = 1.0
+	_center_time = seconds
+
+
+func _go_back() -> void:
+	if _return_to == "pause":
+		show_pause()
+	elif _return_to == "lobby":
+		show_lobby(_settings, _seats, _hint.text)
+	else:
+		show_title()
+
+
+func _on_changed(index: int) -> void:
+	if _mode != "settings":
+		return
+	var s = _settings
+	match index:
+		0: s.master = _list.option_value(index) / 10.0
+		1: s.effects = _list.option_value(index) / 10.0
+		2: s.music = _list.option_value(index) / 10.0
+		3: s.quality = _list.option_value(index)
+		4: s.fullscreen = _list.option_value(index) == 1
+		5: s.shake = _list.option_value(index) / 2.0
+		6: s.reduce_flash = _list.option_value(index) == 1
+		7: s.strong_marks = _list.option_value(index) == 1
+	settings_changed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		match _mode:
+			"help", "settings":
+				_go_back()
+				get_viewport().set_input_as_handled()
+			"pause":
+				resume_pressed.emit()
+				get_viewport().set_input_as_handled()
+			"lobby":
+				leave_pressed.emit()
+				get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_accept") and not _list.accept_enabled:
+		# in the lobby the confirm button belongs to joining; Enter is the keyboard's start key
+		if event is InputEventKey and event.physical_keycode == KEY_ENTER:
+			start_pressed.emit()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_accept") and _mode == "results":
+		confirm_pressed.emit()
+		get_viewport().set_input_as_handled()

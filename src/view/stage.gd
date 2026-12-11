@@ -1,0 +1,315 @@
+extends Node3D
+## The hall: a stone wall with four lancet windows, a polished floor, candles,
+## the environment and the camera.
+
+const Layout = preload("res://src/view/layout.gd")
+const MeshKit = preload("res://src/view/mesh_kit.gd")
+const Palette = preload("res://src/view/palette.gd")
+const Textures = preload("res://src/view/textures.gd")
+
+var camera: Camera3D
+var environment: Environment
+var candles_enabled := true
+var _quad: ArrayMesh
+var _candle_lights: Array[OmniLight3D] = []
+var _candle_energy: Array[float] = []
+var _time := 0.0
+
+
+func _ready() -> void:
+	_quad = MeshKit.unit_quad()
+	_build_environment()
+	_build_camera()
+	_build_room()
+	_build_floor()
+	_build_dressing()
+	_build_candles()
+
+
+## 0 low, 1 medium, 2 high, 3 ultra. Low keeps the glass, the candles and
+## the bloom and drops everything that traces or scatters light.
+func apply_quality(level: int) -> void:
+	environment.sdfgi_enabled = level >= 2
+	environment.sdfgi_cascades = 4 if level < 3 else 6
+	environment.ssil_enabled = level >= 2
+	environment.volumetric_fog_enabled = level >= 2
+	environment.ssr_enabled = level >= 1
+	environment.ssr_max_steps = 48 if level == 1 else (96 if level == 2 else 128)
+	environment.ssao_enabled = level >= 1
+	for light in _candle_lights:
+		light.shadow_enabled = level >= 2
+	var viewport := get_viewport()
+	viewport.msaa_3d = Viewport.MSAA_4X if level >= 3 else (Viewport.MSAA_2X if level == 2 else Viewport.MSAA_DISABLED)
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	for i in _candle_lights.size():
+		var flicker := 0.86 + 0.09 * sin(_time * 7.3 + i * 2.1) + 0.05 * sin(_time * 17.1 + i * 5.3)
+		_candle_lights[i].light_energy = _candle_energy[i] * flicker * (1.0 if candles_enabled else 0.0)
+
+
+static func shader_material(path: String, params: Dictionary = {}) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load(path)
+	for key: String in params:
+		mat.set_shader_parameter(key, params[key])
+	return mat
+
+
+func _mesh_node(kit: MeshKit, material: Material, shadows: bool = true) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = kit.commit()
+	node.material_override = material
+	if not shadows:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
+
+
+func _build_environment() -> void:
+	environment = Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.004, 0.005, 0.008)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.10, 0.12, 0.17)
+	environment.ambient_light_energy = 0.35
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 1.0
+	environment.tonemap_white = 6.0
+
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.35
+	environment.glow_strength = 1.0
+	environment.glow_bloom = 0.03
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	environment.glow_hdr_threshold = 1.2
+	environment.glow_hdr_scale = 2.0
+
+	environment.ssr_enabled = true
+	environment.ssr_max_steps = 96
+	environment.ssr_fade_in = 0.15
+	environment.ssr_fade_out = 2.0
+	environment.ssr_depth_tolerance = 0.2
+
+	environment.ssao_enabled = true
+	environment.ssao_radius = 1.0
+	environment.ssao_intensity = 2.0
+	environment.ssao_power = 1.5
+
+	environment.ssil_enabled = true
+	environment.ssil_radius = 4.0
+	environment.ssil_intensity = 1.0
+
+	environment.sdfgi_enabled = true
+	environment.sdfgi_cascades = 4
+	environment.sdfgi_min_cell_size = 0.2
+	environment.sdfgi_use_occlusion = true
+	environment.sdfgi_bounce_feedback = 0.5
+	environment.sdfgi_energy = 1.0
+	environment.sdfgi_read_sky_light = false
+	environment.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
+
+	environment.volumetric_fog_enabled = true
+	environment.volumetric_fog_density = 0.004
+	environment.volumetric_fog_albedo = Color(0.92, 0.94, 1.0)
+	environment.volumetric_fog_anisotropy = 0.55
+	environment.volumetric_fog_length = 48.0
+	environment.volumetric_fog_detail_spread = 2.0
+	environment.volumetric_fog_gi_inject = 1.0
+	environment.volumetric_fog_ambient_inject = 0.08
+	environment.volumetric_fog_sky_affect = 0.0
+
+	var world := WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
+
+
+func _build_camera() -> void:
+	camera = Camera3D.new()
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.fov = Layout.CAMERA_H_FOV
+	camera.near = Layout.CAMERA_NEAR
+	camera.far = Layout.CAMERA_FAR
+	camera.position = Layout.CAMERA_POS
+	add_child(camera)
+	camera.make_current()
+
+
+func _build_room() -> void:
+	var kit := MeshKit.new()
+	var z0 := Layout.WALL_Z - Layout.WALL_DEPTH
+	var hw := Layout.HALL_HALF_W
+	var depth := Layout.HALL_BACK - z0 + 0.5
+	# the wall below the sills
+	kit.box(Vector3(-hw, -0.3, z0), Vector3(hw * 2.0, Layout.SILL + 0.3, Layout.WALL_DEPTH))
+	# piers between the windows
+	var edges: Array[float] = [-hw]
+	for i in 4:
+		edges.append(Layout.window_x(i) - 1.0)
+		edges.append(Layout.window_x(i) + 1.0)
+	edges.append(hw)
+	for i in 5:
+		var x0 := edges[i * 2]
+		var x1 := edges[i * 2 + 1]
+		kit.box(Vector3(x0, Layout.SILL, z0), Vector3(x1 - x0, Layout.SPRING - Layout.SILL, Layout.WALL_DEPTH))
+	# the wall above, with the pointed arch of each window cut out
+	var arch := Layout.arch_points()
+	for i in 4:
+		var cx := Layout.window_x(i)
+		var half := Layout.PITCH * 0.5
+		var poly := PackedVector2Array()
+		poly.append(Vector2(cx - half, Layout.SPRING))
+		for p in arch:
+			poly.append(Vector2(cx + p.x, Layout.SPRING + p.y))
+		poly.append(Vector2(cx + half, Layout.SPRING))
+		poly.append(Vector2(cx + half, Layout.HALL_TOP))
+		poly.append(Vector2(cx - half, Layout.HALL_TOP))
+		kit.extrude(poly, z0, Layout.WALL_Z)
+	# ceiling, side walls, back wall
+	kit.box(Vector3(-hw, Layout.HALL_TOP, z0), Vector3(hw * 2.0, 0.4, depth))
+	kit.box(Vector3(-hw - 0.5, -0.3, z0), Vector3(0.5, Layout.HALL_TOP + 0.7, depth))
+	kit.box(Vector3(hw, -0.3, z0), Vector3(0.5, Layout.HALL_TOP + 0.7, depth))
+	kit.box(Vector3(-hw, -0.3, Layout.HALL_BACK), Vector3(hw * 2.0, Layout.HALL_TOP + 0.7, 0.5))
+	var stone := shader_material("res://src/view/shaders/stone.gdshader", {
+		"noise_tex": Textures.noise(),
+		"normal_tex": Textures.normal_map(),
+	})
+	_mesh_node(kit, stone)
+
+
+func _build_floor() -> void:
+	var kit := MeshKit.new()
+	var hw := Layout.HALL_HALF_W
+	kit.quad(Vector3(-hw, 0, -1.0), Vector3(hw, 0, -1.0), Vector3(hw, 0, Layout.HALL_BACK), Vector3(-hw, 0, Layout.HALL_BACK), Vector3(0, 1, 0))
+	var mat := shader_material("res://src/view/shaders/floor.gdshader", {
+		"noise_tex": Textures.noise(),
+		"normal_tex": Textures.normal_map(),
+	})
+	_mesh_node(kit, mat, false)
+
+
+func _build_dressing() -> void:
+	var iron := MeshKit.new()
+	var brass := MeshKit.new()
+	var t := 0.07
+	var d := 0.16
+	var z := Layout.GLASS_Z - 0.06
+	var well_h := Layout.SPRING - Layout.SILL
+	for i in 4:
+		var cx := Layout.window_x(i)
+		# iron frame set inside the reveal, around the glass
+		iron.box(Vector3(cx - 1.0, Layout.SILL, z), Vector3(t, well_h, d))
+		iron.box(Vector3(cx + 1.0 - t, Layout.SILL, z), Vector3(t, well_h, d))
+		iron.box(Vector3(cx - 1.0, Layout.SILL, z), Vector3(2.0, t, d))
+		iron.box(Vector3(cx - 1.0, Layout.SPRING - t, z), Vector3(2.0, t, d))
+		# channel for the tray of waiting cullet, on the pier beside the window
+		iron.box(Vector3(cx + Layout.GAUGE_DX - Layout.GAUGE_W * 0.5 - 0.025, Layout.SILL, 0.0),
+			Vector3(Layout.GAUGE_W + 0.05, well_h, 0.05))
+		# brass plaque under the window
+		brass.box(Vector3(cx - Layout.PLAQUE_W * 0.5, Layout.PLAQUE_Y - Layout.PLAQUE_H * 0.5, 0.0),
+			Vector3(Layout.PLAQUE_W, Layout.PLAQUE_H, 0.03))
+	var iron_mat := shader_material("res://src/view/shaders/metal.gdshader", {
+		"noise_tex": Textures.noise(),
+		"base_color": Color(0.055, 0.055, 0.06),
+		"metallic": 0.9,
+		"roughness": 0.52,
+	})
+	var brass_mat := shader_material("res://src/view/shaders/metal.gdshader", {
+		"noise_tex": Textures.noise(),
+		"base_color": Color(0.20, 0.14, 0.06),
+		"metallic": 0.6,
+		"roughness": 0.5,
+		"wear": 0.15,
+	})
+	_mesh_node(iron, iron_mat, false)
+	_mesh_node(brass, brass_mat, false)
+
+	# dark backing with the guide grid, and the quatrefoil in the arch that
+	# carries the glazier's colour
+	var back_kit := MeshKit.new()
+	var bw := 1.1
+	var bh := well_h + Layout.ARCH_RISE + 0.1
+	back_kit.quad(Vector3(0, 0, 0), Vector3(bw * 2.0, 0, 0), Vector3(bw * 2.0, bh, 0), Vector3(0, bh, 0), Vector3(0, 0, 1))
+	var back_mesh := back_kit.commit()
+	var back_mat := shader_material("res://src/view/shaders/backdrop.gdshader", {
+		"cell_size": Layout.CELL,
+		"well_height": well_h + 0.1,
+	})
+	var foil_kit := MeshKit.new()
+	foil_kit.quatrefoil(Vector3.ZERO, Layout.FOIL_R)
+	var foil := foil_kit.commit()
+	for i in 4:
+		var cx := Layout.window_x(i)
+		var back := MeshInstance3D.new()
+		back.mesh = back_mesh
+		back.material_override = back_mat
+		back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		back.position = Vector3(cx - bw, Layout.SILL - 0.1, Layout.BACK_Z)
+		add_child(back)
+		var mark := MeshInstance3D.new()
+		mark.mesh = foil
+		var c := Palette.seat_color(i)
+		mark.material_override = shader_material("res://src/view/shaders/glass.gdshader", {
+			"glass_colors": Palette.glass_vector3(),
+			"noise_tex": Textures.noise(),
+			"cell_size": Layout.FOIL_R * 2.0,
+			"tint_override": Color(c.r, c.g, c.b, 1.0),
+			"foil_shape": true,
+			"use_jitter": false,
+			"came_width": 0.09,
+			"backlight": 1.4,
+		})
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.position = Vector3(cx, Layout.SPRING + Layout.FOIL_Y, Layout.GLASS_Z)
+		add_child(mark)
+
+
+func _build_candles() -> void:
+	var iron := MeshKit.new()
+	var wax := MeshKit.new()
+	var flame_mat := shader_material("res://src/view/shaders/flame.gdshader")
+	var wax_mat := StandardMaterial3D.new()
+	wax_mat.albedo_color = Color(0.86, 0.80, 0.66)
+	wax_mat.roughness = 0.6
+	wax_mat.subsurf_scatter_enabled = true
+	wax_mat.subsurf_scatter_strength = 0.6
+	for i in 5:
+		var x := Layout.window_x(0) - Layout.PITCH * 0.5 + i * Layout.PITCH
+		var z := 1.5
+		iron.cylinder(Vector3(x, 0, z), 0.17, 0.035, 20)
+		iron.cylinder(Vector3(x, 0.035, z), 0.028, 1.2, 10, false)
+		iron.cylinder(Vector3(x, 1.235, z), 0.1, 0.025, 16)
+		wax.cylinder(Vector3(x, 1.26, z), 0.036, 0.24, 12)
+		var flame := MeshInstance3D.new()
+		flame.mesh = _quad
+		var mat: ShaderMaterial = flame_mat.duplicate()
+		mat.set_shader_parameter("phase", float(i) * 1.7)
+		flame.material_override = mat
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.transform = Transform3D(Basis().scaled(Vector3(0.1, 0.24, 1.0)), Vector3(x, 1.5, z))
+		add_child(flame)
+		var light := OmniLight3D.new()
+		light.position = Vector3(x, 1.64, z)
+		light.light_color = Color(1.0, 0.68, 0.4)
+		light.light_energy = 1.2
+		light.omni_range = 7.5
+		light.omni_attenuation = 1.3
+		light.shadow_enabled = true
+		light.shadow_blur = 2.5
+		light.light_size = 0.05
+		light.light_volumetric_fog_energy = 0.6
+		add_child(light)
+		_candle_lights.append(light)
+		_candle_energy.append(light.light_energy)
+	var iron_mat := shader_material("res://src/view/shaders/metal.gdshader", {
+		"noise_tex": Textures.noise(),
+		"base_color": Color(0.05, 0.05, 0.055),
+		"metallic": 0.9,
+		"roughness": 0.55,
+	})
+	_mesh_node(iron, iron_mat)
+	_mesh_node(wax, wax_mat)
