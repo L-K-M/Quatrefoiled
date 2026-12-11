@@ -84,6 +84,8 @@ func setup(p_seat: int) -> void:
 	ghost_material.shader = load("res://src/view/shaders/ghost.gdshader")
 	ghost_material.set_shader_parameter("glass_colors", Palette.glass_vector3())
 	ghost_material.set_shader_parameter("cell_size", Layout.CELL)
+	ghost_material.set_shader_parameter("clip_above", Layout.SPRING)
+	ghost_material.set_shader_parameter("clip_below", Layout.SILL)
 	ghost = _multimesh(4, ghost_material).multimesh
 	var tray_material := ShaderMaterial.new()
 	tray_material.shader = load("res://src/view/shaders/glow_bar.gdshader")
