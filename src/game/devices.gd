@@ -9,22 +9,10 @@ const KEYBOARD := 0
 const GAMEPAD := 1
 
 const LAYOUTS: Array = [
-	{
-		"title": "Keyboard A", "keys": [KEY_A, KEY_D, KEY_S, KEY_W, KEY_Q, KEY_SPACE, KEY_E],
-		"help": "A / D move   S soft drop   W turn   Q turn back   Space drop   E swap",
-	},
-	{
-		"title": "Keyboard B", "keys": [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP, KEY_COMMA, KEY_SLASH, KEY_M],
-		"help": "Arrows move   Down soft drop   Up turn   , turn back   / drop   M swap",
-	},
-	{
-		"title": "Keyboard C", "keys": [KEY_J, KEY_L, KEY_K, KEY_I, KEY_U, KEY_N, KEY_H],
-		"help": "J / L move   K soft drop   I turn   U turn back   N drop   H swap",
-	},
-	{
-		"title": "Keyboard D", "keys": [KEY_KP_4, KEY_KP_6, KEY_KP_5, KEY_KP_8, KEY_KP_7, KEY_KP_0, KEY_KP_9],
-		"help": "Numpad 4 / 6 move   5 soft drop   8 turn   7 turn back   0 drop   9 swap",
-	},
+	{"title": "Keyboard A", "keys": [KEY_A, KEY_D, KEY_S, KEY_W, KEY_Q, KEY_SPACE, KEY_E]},
+	{"title": "Keyboard B", "keys": [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP, KEY_COMMA, KEY_SLASH, KEY_M]},
+	{"title": "Keyboard C", "keys": [KEY_J, KEY_L, KEY_K, KEY_I, KEY_U, KEY_N, KEY_H]},
+	{"title": "Keyboard D", "keys": [KEY_KP_4, KEY_KP_6, KEY_KP_5, KEY_KP_8, KEY_KP_7, KEY_KP_0, KEY_KP_9]},
 ]
 const LEFT := 0
 const RIGHT := 1
@@ -33,6 +21,13 @@ const CW := 3
 const CCW := 4
 const HARD := 5
 const SWAP := 6
+
+const US_NAMES := {
+	KEY_A: "A", KEY_D: "D", KEY_S: "S", KEY_W: "W", KEY_Q: "Q", KEY_E: "E",
+	KEY_J: "J", KEY_L: "L", KEY_K: "K", KEY_I: "I", KEY_U: "U", KEY_N: "N", KEY_H: "H",
+	KEY_M: "M", KEY_COMMA: ",", KEY_SLASH: "/",
+	KEY_KP_4: "4", KEY_KP_6: "6", KEY_KP_5: "5", KEY_KP_8: "8", KEY_KP_7: "7", KEY_KP_0: "0", KEY_KP_9: "9",
+}
 
 
 class Device:
@@ -54,7 +49,7 @@ static func make_keyboard(layout: int) -> Device:
 	d.kind = KEYBOARD
 	d.id = layout
 	d.title = LAYOUTS[layout].title
-	d.help = LAYOUTS[layout].help
+	d.help = layout_help(LAYOUTS[layout].keys)
 	d.keys = LAYOUTS[layout].keys
 	return d
 
@@ -66,6 +61,49 @@ static func make_gamepad(joy: int) -> Device:
 	d.title = "Gamepad %d" % (joy + 1)
 	d.help = "Stick or D-pad move   A turn   B turn back   X drop   Y swap"
 	return d
+
+
+## The name of a physical key in the current keyboard layout, or its US name.
+static func key_label(code: int) -> String:
+	var code_key := code as Key
+	if code_key == KEY_SPACE:
+		return "Space"
+	if code_key >= KEY_KP_0 and code_key <= KEY_KP_9:
+		return US_NAMES.get(code_key, OS.get_keycode_string(code_key))
+	if DisplayServer.get_name() != "headless":
+		var keycode := DisplayServer.keyboard_get_label_from_physical(code_key)
+		if keycode != KEY_NONE and keycode != KEY_UNKNOWN:
+			if keycode >= KEY_SPACE and keycode <= KEY_ASCIITILDE:
+				return String.chr(keycode).to_upper()
+			var label := OS.get_keycode_string(keycode)
+			if label != "" and label != "None":
+				return label
+	return US_NAMES.get(code_key, OS.get_keycode_string(code_key))
+
+
+## The key a keyboard layout uses to join or start.
+static func join_label(layout: int) -> String:
+	var code: int = LAYOUTS[layout].keys[HARD]
+	if code >= KEY_KP_0 and code <= KEY_KP_9:
+		return "Numpad %s" % key_label(code)
+	return key_label(code)
+
+
+## The control words for a keyboard layout, from its physical keycodes.
+static func layout_help(keys: Array) -> String:
+	if keys[0] == KEY_KP_4:
+		return "Numpad %s / %s move   %s soft drop   %s turn   %s turn back   %s drop   %s swap" % [
+			key_label(keys[LEFT]), key_label(keys[RIGHT]), key_label(keys[SOFT]),
+			key_label(keys[CW]), key_label(keys[CCW]), key_label(keys[HARD]), key_label(keys[SWAP]),
+		]
+	if keys[0] == KEY_LEFT:
+		return "Arrows move   Down soft drop   Up turn   %s turn back   %s drop   %s swap" % [
+			key_label(keys[CCW]), key_label(keys[HARD]), key_label(keys[SWAP]),
+		]
+	return "%s / %s move   %s soft drop   %s turn   %s turn back   %s drop   %s swap" % [
+		key_label(keys[LEFT]), key_label(keys[RIGHT]), key_label(keys[SOFT]),
+		key_label(keys[CW]), key_label(keys[CCW]), key_label(keys[HARD]), key_label(keys[SWAP]),
+	]
 
 
 ## The keyboard layouts plus a device for every connected gamepad.

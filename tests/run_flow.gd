@@ -4,6 +4,7 @@ extends SceneTree
 
 const Main = preload("res://src/game/main.gd")
 const Settings = preload("res://src/game/settings.gd")
+const Devices = preload("res://src/game/devices.gd")
 
 class MemorySettings extends Settings:
 	func save() -> void:
@@ -41,6 +42,23 @@ func key(code: Key) -> void:
 
 
 func run() -> void:
+	for i in Devices.LAYOUTS.size():
+		var d := Devices.make_keyboard(i)
+		check(d.help != "", "layout %d has help text" % i)
+		var keys: Array = Devices.LAYOUTS[i].keys
+		for j in keys.size():
+			var code: int = keys[j]
+			var label := Devices.key_label(code)
+			check(label != "", "layout %d key %d has a name" % [i, code])
+			# Layout B names directions as Arrows/Down/Up; Space is named as Space.
+			if i == 1 and j <= Devices.SOFT:
+				continue
+			if code == KEY_SPACE:
+				check(d.help.contains("Space"), "layout %d help names Space" % i)
+			else:
+				check(d.help.contains(label), "layout %d help names %s" % [i, label])
+		check(Devices.join_label(i) != "", "layout %d has a join label" % i)
+
 	var game := Main.new()
 	root.add_child(game)
 	game.settings = MemorySettings.new()
