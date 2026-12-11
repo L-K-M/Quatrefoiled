@@ -83,8 +83,10 @@ func run() -> void:
 	check(not game.paused and ui.mode() == "", "B resumes play")
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
+	var ended_contest = game.contest
 	button(JOY_BUTTON_A)
-	check(game.state == Main.ROUND_END and ui.mode() == "", "the end of a round stays in view, and A does not skip it")
+	key(KEY_ENTER)
+	check(game.state == Main.ROUND_END and ui.mode() == "" and game.contest == ended_contest, "the end of a round stays in view, and A or Enter does not skip it")
 	game._process(Main.STANDINGS_DELAY + 0.05)
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
 	button(JOY_BUTTON_A)
