@@ -125,13 +125,8 @@ static func note(devices: Array, event: InputEvent) -> void:
 		for d: Device in devices:
 			if d.kind != GAMEPAD or d.id != motion.device:
 				continue
-			# a press past 0.6, let go below 0.4, so a trigger resting near
-			# the press point does not chatter
-			if motion.axis_value > 0.6 and not d._triggers.get(motion.axis, false):
-				d._triggers[motion.axis] = true
+			if _trigger(d, motion.axis, motion.axis_value):
 				_tap(d, "hard" if motion.axis == JOY_AXIS_TRIGGER_RIGHT else "swap")
-			elif motion.axis_value < 0.4:
-				d._triggers[motion.axis] = false
 		return
 	var button := event as InputEventJoypadButton
 	if button == null or not button.pressed:
@@ -148,6 +143,19 @@ static func note(devices: Array, event: InputEvent) -> void:
 			JOY_BUTTON_X, JOY_BUTTON_DPAD_UP: _tap(d, "hard")
 			JOY_BUTTON_Y: _tap(d, "swap")
 			JOY_BUTTON_START: _tap(d, "pause")
+
+
+## Follows a trigger past its press point (0.6) and back below 0.4, so a
+## trigger resting near the press point does not chatter. True when it has
+## just been pressed.
+static func _trigger(d: Device, axis: int, value: float) -> bool:
+	var down: bool = d._triggers.get(axis, false)
+	if value > 0.6 and not down:
+		d._triggers[axis] = true
+		return true
+	if value < 0.4 and down:
+		d._triggers[axis] = false
+	return false
 
 
 ## At most three presses of one button wait for their ticks.
@@ -167,11 +175,19 @@ static func _take(d: Device, action: String) -> bool:
 	return true
 
 
-## Reads the device and forgets every press so far, for the moments when a
-## button that worked a menu must not also reach the game.
+## Forgets every press so far and takes what is held now as already held,
+## for the moments when a button that worked a menu must not also reach the
+## game. Nothing reads as pressed until the next poll.
 static func flush(d: Device) -> void:
-	poll(d)
 	d._tapped.clear()
+	poll(d)
+	d.pad.rot_cw = false
+	d.pad.rot_ccw = false
+	d.pad.hard = false
+	d.pad.swap = false
+	d.join_pressed = false
+	d.back_pressed = false
+	d.pause_pressed = false
 
 
 ## Reads the device. Call once per game tick: the one-shot flags are true
@@ -210,8 +226,10 @@ static func poll(d: Device) -> void:
 		soft = y > 0.6 or _button(d, JOY_BUTTON_DPAD_DOWN)
 		cw = _button(d, JOY_BUTTON_A) or _button(d, JOY_BUTTON_RIGHT_SHOULDER)
 		ccw = _button(d, JOY_BUTTON_B) or _button(d, JOY_BUTTON_LEFT_SHOULDER)
-		hard = _button(d, JOY_BUTTON_X) or _button(d, JOY_BUTTON_DPAD_UP) or Input.get_joy_axis(d.id, JOY_AXIS_TRIGGER_RIGHT) > 0.6
-		swap = _button(d, JOY_BUTTON_Y) or Input.get_joy_axis(d.id, JOY_AXIS_TRIGGER_LEFT) > 0.6
+		_trigger(d, JOY_AXIS_TRIGGER_RIGHT, Input.get_joy_axis(d.id, JOY_AXIS_TRIGGER_RIGHT))
+		_trigger(d, JOY_AXIS_TRIGGER_LEFT, Input.get_joy_axis(d.id, JOY_AXIS_TRIGGER_LEFT))
+		hard = _button(d, JOY_BUTTON_X) or _button(d, JOY_BUTTON_DPAD_UP) or d._triggers.get(JOY_AXIS_TRIGGER_RIGHT, false)
+		swap = _button(d, JOY_BUTTON_Y) or d._triggers.get(JOY_AXIS_TRIGGER_LEFT, false)
 		join = _button(d, JOY_BUTTON_A)
 		pause = _button(d, JOY_BUTTON_START)
 	var now := {"cw": cw, "ccw": ccw, "hard": hard, "swap": swap, "pause": pause, "join": join}

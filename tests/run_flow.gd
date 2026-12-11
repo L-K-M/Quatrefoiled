@@ -74,8 +74,11 @@ func run() -> void:
 	controller.join_pressed = true
 	game._lobby_input()
 	controller.join_pressed = false
+	key(KEY_P)
 	key(KEY_ENTER)
 	check(game.state == Main.PLAYING and game.contest.target == 5 and game.bots[2].level == 2, "start uses the displayed target and difficulty")
+	game._physics_process(1.0 / 60)
+	check(not game.paused, "a pause pressed in the lobby does not pause the new match")
 	game._on_joy_changed(23, false)
 	check(game.seats[0] == keyboard and game.bots[0] == null, "disconnect preserves the other human")
 	check(game.seats[1] == null and game.bots[1] != null, "a bot takes over the disconnected seat")

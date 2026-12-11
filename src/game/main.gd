@@ -280,6 +280,11 @@ func _start_match() -> void:
 ## Starts a round. Behind the menus the hall keeps playing a bot round.
 func _start_round(p_attract: bool) -> void:
 	attract = p_attract
+	if not attract:
+		# a press that started the match or the round (a second Start, or P)
+		# does not carry into it
+		for d in devices:
+			Devices.flush(d)
 	_seed = _fixed_seed if _fixed_seed >= 0 else _rng.randi()
 	round = Round.new()
 	round.setup(_seed)

@@ -649,9 +649,11 @@ func test_tap_latch() -> void:
 	check(first and second and not a.pad.rot_cw, "two taps before a tick are two turns, one per tick")
 	for i in 5:
 		Devices.note(devices, key_event(KEY_SPACE))
-	Devices.flush(a)
 	Devices.poll(a)
-	check(not a.pad.hard and a._tapped.is_empty(), "flush forgets every latched press")
+	Devices.flush(a)
+	check(not a.pad.hard and not a.join_pressed and a._tapped.is_empty(), "flush forgets every latched press, and what the last poll reported")
+	Devices.poll(a)
+	check(not a.pad.hard, "nothing comes back after a flush")
 	# Trigger presses are latched too, once per press past the press point.
 	var rt := InputEventJoypadMotion.new()
 	rt.device = 7
@@ -668,6 +670,11 @@ func test_tap_latch() -> void:
 	var once: bool = pad.pad.hard
 	Devices.poll(pad)
 	check(once and not pad.pad.hard, "a trigger wavering near its press point presses once")
+	# poll() follows the trigger with the same hysteresis (headless, the axis
+	# reads 0, so the trigger is let go)
+	pad._triggers[JOY_AXIS_TRIGGER_RIGHT] = true
+	Devices.poll(pad)
+	check(pad._triggers.get(JOY_AXIS_TRIGGER_RIGHT) == false and not pad.pad.hard, "polling a trigger at rest lets it go")
 	var lt := InputEventJoypadMotion.new()
 	lt.device = 8
 	lt.axis = JOY_AXIS_TRIGGER_LEFT
