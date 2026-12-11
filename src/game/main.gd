@@ -30,6 +30,8 @@ const DESIGN_SIZE := Vector2i(1920, 1080)   # the window size the project asks f
 const BACKGROUND_FPS := 20         # frame rate while another app has the focus
 const POINTER_IDLE := 1.5          # seconds without mouse motion before play hides the pointer
 const FAST_FORWARD := 6            # ticks per tick while the bots' end game is sped up
+const RESUME_TICKS := 90           # a short count before play continues after a pause
+const COUNT_RESUME_STEP := 30
 
 var settings: Settings
 var stage: Node3D
@@ -64,6 +66,7 @@ var _focus_fps := 0
 var _pointer_idle := 0.0
 var _mode_settle: Timer
 var _fast_forward := false
+var _resume_ticks := 0
 var _tide_shown := false
 var _result_heading := ""
 var _final_foiled := ""
@@ -449,6 +452,7 @@ func _start_round(p_attract: bool) -> void:
 		# does not carry into it
 		for d in devices:
 			Devices.flush(d)
+	_resume_ticks = 0
 	_seed = _fixed_seed if _fixed_seed >= 0 else _rng.randi()
 	round = Round.new()
 	round.setup(_seed)
@@ -482,10 +486,7 @@ func _set_paused(value: bool) -> void:
 	if state == TITLE or state == LOBBY:
 		return
 	if paused and not value:
-		# the button that closed the menu (Space or A on Resume, B) is not
-		# also a press in the game
-		for d in devices:
-			Devices.flush(d)
+		_hold_for_resume()
 	paused = value
 	_sync_visual_pause()
 	if paused:
@@ -591,6 +592,9 @@ func _physics_process(_delta: float) -> void:
 			return
 	if paused:
 		return
+	if _resume_ticks > 0 and state == PLAYING:
+		_count_resume()
+		return
 	if state == PLAYING or state == TITLE or state == LOBBY:
 		_fast_forward = _fast_forward_ready() and _fast_forward_held()
 		for n in _speed * (FAST_FORWARD if _fast_forward else 1):
@@ -625,6 +629,22 @@ func _fast_forward_held() -> bool:
 
 func _update_fast_forward_hint() -> void:
 	screens.set_play_hint("Hold Enter or A to fast-forward" if _fast_forward_ready() else "")
+## Play continues after a short count, so that everyone has their hands back
+## on the controls, and a button still held from the menu (Space or A on
+## Resume, B to leave the menu) is not taken as a new press in the game:
+## every device starts again from what is held now.
+func _hold_for_resume() -> void:
+	for d in devices:
+		Devices.flush(d)
+	if state == PLAYING and round != null and round.state == Round.PLAYING:
+		_resume_ticks = RESUME_TICKS
+
+
+func _count_resume() -> void:
+	if _resume_ticks % COUNT_RESUME_STEP == 0:
+		sfx.play("count")
+		screens.flash_center(str(_resume_ticks / COUNT_RESUME_STEP), 0.45)
+	_resume_ticks -= 1
 
 
 func _lobby_input() -> void:

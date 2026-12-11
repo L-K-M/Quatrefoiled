@@ -298,6 +298,8 @@ func run() -> void:
 	check(game._fast_forward_ready() and ui._hint.visible and ui._hint.text.contains("fast-forward"), "fast-forward is offered once every human is out")
 	game._set_paused(true)
 	game._set_paused(false)
+	for i in Main.RESUME_TICKS:
+		game._physics_process(1.0 / 60)
 	game._process(1.0 / 60)
 	check(ui._hint.visible and ui._hint.text.contains("fast-forward"), "the offer comes back after a pause")
 	var contest_before = game.contest
@@ -317,6 +319,32 @@ func run() -> void:
 	tick_before = game.round.tick
 	game._physics_process(1.0 / 60)
 	check(game.round.tick - tick_before == 1, "letting go returns to normal speed")
+	# Resuming waits for a short count, and the Space that chose Resume is
+	# not taken as Keyboard A's drop.
+	game.round.state = Round.PLAYING
+	var seat0 = game.round.players[0]
+	var pieces_before: int = seat0.pieces
+	var resume_tick: int = game.round.tick
+	key(KEY_ESCAPE)
+	var space := InputEventKey.new()
+	space.physical_keycode = KEY_SPACE
+	space.keycode = KEY_SPACE
+	space.pressed = true
+	Input.parse_input_event(space)        # held, as the devices see it
+	Input.flush_buffered_events()
+	if game.paused:
+		root.push_input(space.duplicate())   # and seen by the menu
+	check(not game.paused, "Space on Resume resumes play")
+	for i in Main.RESUME_TICKS - 1:
+		game._physics_process(1.0 / 60)
+	check(game.round.tick == resume_tick, "play waits for the resume count")
+	for i in 3:
+		game._physics_process(1.0 / 60)
+	check(game.round.tick > resume_tick and seat0.pieces == pieces_before, "the Space that resumed play does not drop the piece")
+	var space_release: InputEventKey = space.duplicate()
+	space_release.pressed = false
+	Input.parse_input_event(space_release)
+	Input.flush_buffered_events()
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	var ended_contest = game.contest
