@@ -16,6 +16,12 @@ const PROJ_SIZE := 80              # the projector image is square; the well fil
 const PROJ_CELL := 4
 const FREE := 32                   # flag: pane is not part of the window grid
 const ORDINALS: Array[String] = ["1ST", "2ND", "3RD", "4TH"]
+# Order in which the see-through parts of a window are drawn, lowest first:
+# the ghost outline, then the dark band of an announcement, then its words.
+# Left to depth sorting, the ghost came out on top of FOILED.
+const DRAW_GHOST := -1
+const DRAW_BAND := 1
+const DRAW_WORDS := 3
 
 static var HIDDEN := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0))
 static var _quad: ArrayMesh
@@ -91,6 +97,7 @@ func setup(p_seat: int) -> void:
 	ghost_material.set_shader_parameter("cell_size", Layout.CELL)
 	ghost_material.set_shader_parameter("clip_above", Layout.SPRING)
 	ghost_material.set_shader_parameter("clip_below", Layout.SILL)
+	ghost_material.render_priority = DRAW_GHOST
 	ghost = _multimesh(4, ghost_material).multimesh
 	var tray_material := ShaderMaterial.new()
 	tray_material.shader = load("res://src/view/shaders/glow_bar.gdshader")
@@ -187,12 +194,16 @@ func _build_labels() -> void:
 	foiled_by_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foiled_by_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.92)
 	foiled_by_label.visible = false
+	for label: Label3D in [status_label, foiled_label, foiled_by_label]:
+		label.render_priority = DRAW_WORDS
+		label.outline_render_priority = DRAW_WORDS - 1
 	_foiled_scrim = MeshInstance3D.new()
 	var band := QuadMesh.new()
 	band.size = Vector2(1.0, 1.0)
 	_foiled_scrim.mesh = band
 	_scrim_material = ShaderMaterial.new()
 	_scrim_material.shader = load("res://src/view/shaders/scrim.gdshader")
+	_scrim_material.render_priority = DRAW_BAND
 	_foiled_scrim.material_override = _scrim_material
 	_foiled_scrim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_foiled_scrim.position = Vector3(1.0, 2.82, 0.28)
