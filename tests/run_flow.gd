@@ -84,6 +84,11 @@ func run() -> void:
 	game.settings.frame_rate = 0
 	game._apply_settings()
 	check(game.get_viewport().scaling_3d_scale == Settings.render_fraction(0) and Engine.max_fps == 0, "Auto and Match display put them back")
+	ui.show_settings(game.settings, "pause")
+	ui._list.items[ui._scale_row].values[0] = "Auto (stale)"
+	ui.get_window().dpi_changed.emit()
+	check(ui._list.items[ui._scale_row].values[0] == "Auto (%d%%)" % roundi(Settings.render_fraction(0) * 100.0), "open Settings show what Auto means on a new screen")
+	ui.hide_all()
 	game._physics_process(1.0 / 60)
 	key(KEY_ESCAPE)
 	check(game.paused and ui.mode() == "pause", "escape pauses play")

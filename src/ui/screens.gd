@@ -37,6 +37,7 @@ var _skill_row := 0
 var _target_row := 0
 var _start_row := 0
 var _fullscreen_row := 0
+var _scale_row := 0
 
 ## Four glass foils in the four seat colours, leaded together: the game's mark.
 class FoilMark extends Control:
@@ -67,6 +68,7 @@ At 1:06 the tide starts lifting every stack. The last window standing wins the r
 
 
 func _ready() -> void:
+	get_window().dpi_changed.connect(_on_dpi_changed)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	offset_left = 0.0
 	offset_top = 0.0
@@ -280,8 +282,8 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Music", steps, int(round(settings.music * 10.0)))
 	_list.add_option("Quality", ["Low", "Medium", "High", "Ultra"], settings.quality)
 	var scales := Array(Settings.RENDER_SCALES).duplicate()
-	scales[0] = "Auto (%d%%)" % roundi(Settings.render_fraction(0) * 100.0)
-	_list.add_option("Render scale", scales, settings.render_scale)
+	scales[0] = _auto_scale_label()
+	_scale_row = _list.add_option("Render scale", scales, settings.render_scale)
 	_list.add_option("Frame rate", Array(Settings.FRAME_RATES), settings.frame_rate)
 	_fullscreen_row = _list.add_option("Fullscreen", ["Off", "On"], 1 if settings.fullscreen else 0)
 	_list.add_option("Screen shake", ["Off", "Gentle", "Full"], int(round(settings.shake * 2.0)))
@@ -289,6 +291,19 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
 	_list.add_action("Back", func(): _go_back())
 	_hint.text = "Left and right change a setting   Enter, A, Esc or B to go back"
+
+
+## What Auto resolves to on the screen the window is on now.
+func _auto_scale_label() -> String:
+	return "Auto (%d%%)" % roundi(Settings.render_fraction(0) * 100.0)
+
+
+## The window moved to a screen with another scale: Settings, if open, shows
+## what Auto now means there.
+func _on_dpi_changed() -> void:
+	if _mode == "settings":
+		_list.items[_scale_row].values[0] = _auto_scale_label()
+		_list.queue_redraw()
 
 
 func sync_fullscreen(enabled: bool) -> void:
