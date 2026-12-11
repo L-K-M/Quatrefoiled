@@ -44,10 +44,10 @@ func check(ok: bool, description: String) -> void:
 		printerr("FAIL: ", description)
 
 
-func button(index: JoyButton) -> void:
+func button(index: JoyButton, device: int = 2) -> void:
 	var event := InputEventJoypadButton.new()
 	event.button_index = index
-	event.device = 2
+	event.device = device
 	event.pressed = true
 	root.push_input(event)
 
@@ -150,6 +150,28 @@ func run() -> void:
 	button(JOY_BUTTON_DPAD_UP)
 	button(JOY_BUTTON_A)
 	check(ui.mode() == "lobby", "A opens the lobby")
+	# B on a seated gamepad leaves that seat; B goes back to the title only
+	# when nobody is seated.
+	game._on_joy_changed(30, true)
+	var pad_a = game.devices.back()
+	game._on_joy_changed(31, true)
+	var pad_b = game.devices.back()
+	for pad in [pad_a, pad_b]:
+		pad.join_pressed = true
+		game._lobby_input()
+		pad.join_pressed = false
+	button(JOY_BUTTON_B, 32)
+	check(game.state == Main.LOBBY and game.seats.has(pad_a) and game.seats.has(pad_b), "B on an unseated gamepad does nothing while seats are taken")
+	button(JOY_BUTTON_B, 30)
+	check(game.state == Main.LOBBY and not game.seats.has(pad_a) and game.seats.has(pad_b), "B on a seated gamepad leaves its seat and keeps the others")
+	button(JOY_BUTTON_B, 31)
+	check(game.state == Main.LOBBY and not game.seats.has(pad_b), "B leaves the last seat and stays in the lobby")
+	button(JOY_BUTTON_B, 31)
+	check(game.state == Main.TITLE, "B returns to the title when no seat is taken")
+	game._on_joy_changed(30, false)
+	game._on_joy_changed(31, false)
+	key(KEY_ENTER)
+	check(ui.mode() == "lobby", "the lobby opens again")
 	key(KEY_ESCAPE)
 	check(game.state == Main.TITLE, "escape returns from lobby to title")
 	key(KEY_ENTER)

@@ -127,6 +127,7 @@ func _ready() -> void:
 	screens.leave_pressed.connect(_enter_lobby)
 	screens.settings_changed.connect(_on_settings_changed)
 	screens.confirm_pressed.connect(_after_results)
+	screens.lobby_cancel.connect(_on_lobby_cancel)
 	for i in 4:
 		var view := WindowView.new()
 		add_child(view)
@@ -456,7 +457,7 @@ func _lobby_hint() -> String:
 				if joy_name != "":
 					label = "%s (%s)" % [d.title, joy_name]
 			lines.append("%s:  %s" % [label, help])
-	lines.append("Enter or Start begins the match   ·   Esc or B goes back")
+	lines.append("Enter or Start begins the match   ·   B leaves your seat   ·   Esc goes back")
 	return "\n".join(lines)
 
 
@@ -693,6 +694,21 @@ func _lobby_input() -> void:
 			return
 	if changed:
 		screens.refresh_lobby(_lobby_hint())
+
+
+## Gamepad B in the lobby: leave your own seat, or go back only when no one is seated.
+func _on_lobby_cancel(device_id: int) -> void:
+	if state != LOBBY:
+		return
+	for i in seats.size():
+		var d = seats[i]
+		if d != null and d.kind == Devices.GAMEPAD and d.id == device_id:
+			seats[i] = null
+			sfx.play("ui_back")
+			screens.refresh_lobby(_lobby_hint())
+			return
+	if seats.count(null) == seats.size():
+		_enter_title()
 
 
 func _step_round() -> void:
