@@ -25,6 +25,7 @@ func _init() -> void:
 
 func clear() -> void:
 	items = []
+	_mouse_row = -1
 	focus = 0
 	queue_redraw()
 
@@ -49,6 +50,11 @@ func add_text(label: String, text: String) -> int:
 
 func set_text(index: int, text: String) -> void:
 	items[index].values = [text]
+	queue_redraw()
+
+
+func set_label(index: int, label: String) -> void:
+	items[index].label = label
 	queue_redraw()
 
 
@@ -137,7 +143,9 @@ func _gui_input(event: InputEvent) -> void:
 			focus = index
 			var item: Dictionary = items[index]
 			if item.kind == "option":
-				_change(1 if event.position.x > size.x * 0.6 else -1)
+				var value: String = item.values[item.value]
+				var value_x := size.x - 32.0 - font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+				_change(-1 if event.position.x < value_x else 1)
 			else:
 				_activate()
 			accept_event()
@@ -160,11 +168,9 @@ func _draw() -> void:
 		var color := ink
 		if focused:
 			color = accent
-		elif item.kind == "text":
-			color.a = 0.75
 		if not item.enabled:
 			color.a = 0.35
-		var left := 54.0 if focused else 0.0
+		var left := 48.0
 		if focused:
 			# a small leaded pane marks the current row
 			var c := Vector2(22.0, y + row_height * 0.5)
@@ -174,12 +180,12 @@ func _draw() -> void:
 		if item.kind == "option":
 			var text: String = item.values[item.value]
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-			var x := size.x - width
+			var x := size.x - 32.0 - width
 			draw_string(font, Vector2(x, y + baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 			if focused:
 				var mid := y + row_height * 0.5
 				draw_colored_polygon(PackedVector2Array([Vector2(x - 22, mid), Vector2(x - 12, mid - 7), Vector2(x - 12, mid + 7)]), accent)
-				draw_colored_polygon(PackedVector2Array([Vector2(size.x + 12, mid), Vector2(size.x + 2, mid - 7), Vector2(size.x + 2, mid + 7)]), accent)
+				draw_colored_polygon(PackedVector2Array([Vector2(size.x - 10, mid), Vector2(size.x - 20, mid - 7), Vector2(size.x - 20, mid + 7)]), accent)
 		elif item.kind == "text":
 			var text: String = item.values[0]
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

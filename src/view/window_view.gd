@@ -45,6 +45,7 @@ var _cells: Array = []
 var _lift := 0.0
 var _shake := 0.0
 var _tray_key := -1
+var shake_scale := 1.0
 var _foiled_time := 0.0
 var _foiled_span := 1.0
 var _foiled_since := 99.0
@@ -245,6 +246,7 @@ func set_marks(strong: bool) -> void:
 
 
 func set_flash(scale: float) -> void:
+	flash_scale = scale
 	for mat in _glass_materials:
 		mat.set_shader_parameter("flash_gain", scale)
 
@@ -381,7 +383,7 @@ func _process(delta: float) -> void:
 	_shake = move_toward(_shake, 0.0, delta * 3.0)
 	_update_foiled(delta)
 	_panes_node.position = Vector3(0, -_lift * Layout.CELL, 0)
-	var jolt := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * _shake * 0.02
+	var jolt := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * _shake * shake_scale * 0.02
 	position = _base_position + jolt
 
 
@@ -450,7 +452,7 @@ func _update_tray() -> void:
 	var key := 0
 	var now: int = player.now()
 	for b: Dictionary in player.tray:
-		key = key * 31 + int(b.rows) * 2 + (1 if b.ready <= now else 0)
+		key = (key * 31 + int(b.rows)) * 11 + (int(b.from) + 1) * 2 + (1 if b.ready <= now else 0)
 	if key == _tray_key:
 		return
 	_tray_key = key

@@ -24,9 +24,11 @@ func _initialize() -> void:
 	test_shapes()
 	test_spawn_and_kicks()
 	test_rows_and_cullet()
+	test_fair_draws_and_opening_palettes()
 	test_volley_routing()
 	test_offset_and_landing()
 	test_elimination()
+	test_tide_during_clear()
 	test_input_timing()
 	test_determinism()
 	test_bot_round()
@@ -189,6 +191,52 @@ func test_rows_and_cullet() -> void:
 		ids[c.pids[i]] = true
 	check(ids.size() == 2 * Defs.WELL_W, "every cullet pane has its own id")
 	check(c.max_height() == 3, "height counts the lifted row")
+
+
+func test_fair_draws_and_opening_palettes() -> void:
+	var r := playing_round(17)
+	var seqs: Array = []
+	for p in r.players:
+		seqs.append([p.table[0].shape, p.table[1].shape])
+	for i in range(1, r.players.size()):
+		check(seqs[i] == seqs[0], "seat %d starts with the same opening shapes as seat 0" % i)
+
+	for i in 19:
+		seqs[0].append(r.draw_piece(r.players[0]).shape)
+	for i in 5:
+		seqs[1].append(r.draw_piece(r.players[1]).shape)
+	for i in 19:
+		seqs[2].append(r.draw_piece(r.players[2]).shape)
+	for i in 14:
+		seqs[1].append(r.draw_piece(r.players[1]).shape)
+	for i in 19:
+		seqs[3].append(r.draw_piece(r.players[3]).shape)
+
+	for i in range(1, r.players.size()):
+		check(seqs[i] == seqs[0], "seat %d draws the same 21-shape sequence regardless of timing" % i)
+
+	var bags_valid := true
+	for b in 3:
+		var seen := {}
+		for k in Defs.SHAPE_COUNT:
+			seen[seqs[0][b * Defs.SHAPE_COUNT + k]] = true
+		bags_valid = bags_valid and seen.size() == Defs.SHAPE_COUNT
+	check(bags_valid, "every seven-piece bag contains all seven tetrominoes once")
+
+	var all_valid := true
+	var p0_colors := {}
+	for s in range(1, 61):
+		var rr := playing_round(s)
+		for p in rr.players:
+			var pal: Array[int] = p.palette()
+			for g: Dictionary in p.table:
+				all_valid = all_valid and pal.has(g.color) and g.color != p.color
+			if p.index == 0:
+				for g: Dictionary in p.table:
+					p0_colors[g.color] = true
+	check(all_valid, "all opening table pieces use valid rival or clear colours")
+	check(p0_colors.has(Defs.SAPPHIRE) and p0_colors.has(Defs.EMERALD) and p0_colors.has(Defs.AMBER) and p0_colors.has(Defs.CLEAR),
+		"seat 0 opening pieces draw from all three rivals and clear")
 
 
 func test_volley_routing() -> void:
@@ -425,6 +473,26 @@ func test_elimination() -> void:
 	check(ranks[0] == 1 and ranks[3] == 4, "the survivor wins, the first out is fourth")
 
 
+func test_tide_during_clear() -> void:
+	var r := playing_round()
+	var p = r.players[0]
+	fill_rows(p, 2, Defs.SAPPHIRE)
+	p._lock()
+	r.play_ticks = Defs.TIDE_START_TICKS + Defs.TIDE_FIRST_GAP_TICKS - 1
+	settle(r)
+	var cullet := 0
+	for x in Defs.WELL_W:
+		if p.well.cell_at(x, 0) == Defs.CULLET:
+			cullet += 1
+	check(cullet == Defs.WELL_W - 1, "a tide row arriving during a shatter stays in the window")
+	check(p.lines == 2 and p.sent == 2, "both lifted rows still count for the volley")
+	r.play_ticks = Defs.TIDE_START_TICKS + 2 * Defs.TIDE_FIRST_GAP_TICKS - 2
+	r.step([])
+	check(r.tide_count == 1, "the second tide waits a full six seconds")
+	r.step([])
+	check(r.tide_count == 2, "the second tide arrives at 1:12")
+
+
 func test_input_timing() -> void:
 	var r := playing_round()
 	var p = r.players[0]
@@ -437,6 +505,15 @@ func test_input_timing() -> void:
 	check(px_at[0] == 4 and px_at[8] == 4, "a tap moves one column and waits for the DAS")
 	check(px_at[9] == 5 and px_at[10] == 5 and px_at[11] == 6 and px_at[13] == 7, "holding repeats after the DAS at the ARR rate")
 	pad.clear()
+
+	# Soft drop has its normal response time even when gravity has just reset.
+	r = playing_round()
+	p = r.players[0]
+	var spawn_y: int = p.well.py
+	pad.soft = true
+	for i in Defs.SOFT_DROP_TICKS:
+		r.step([pad])
+	check(p.well.py == spawn_y - 1, "soft drop takes effect within its first interval")
 
 	# Lock delay on the floor.
 	r = playing_round()

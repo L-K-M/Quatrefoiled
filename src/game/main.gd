@@ -36,6 +36,7 @@ var devices: Array = []
 var seats: Array = [null, null, null, null]
 var state := TITLE
 var paused := false
+var _quitting := false
 var attract := true
 
 var _seed := 1
@@ -47,7 +48,6 @@ var _watch: Array = []
 var _count_shown := 0
 var _tide_shown := false
 var _result_heading := ""
-var _result_lines := ""
 var _rng := RandomNumberGenerator.new()
 
 # Development options, after "--" on the command line.
@@ -66,12 +66,14 @@ var _debug_foiled := ""
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	get_window().close_requested.connect(_quit)
 	_rng.randomize()
 	settings = Settings.new()
 	if not settings.load_file():
 		settings.quality = Settings.default_quality()
-	_parse_args()
 	stage = Stage.new()
+	_parse_args()
 	add_child(stage)
 	fx = Fx.new()
 	add_child(fx)
@@ -92,6 +94,7 @@ func _ready() -> void:
 	layer.add_child(post)
 	screens = Screens.new()
 	layer.add_child(screens)
+	screens.title_pressed.connect(_enter_title)
 	screens.play_pressed.connect(_enter_lobby)
 	screens.quit_pressed.connect(_quit)
 	screens.start_pressed.connect(_start_match)
@@ -106,6 +109,7 @@ func _ready() -> void:
 		view.setup(i)
 		views.append(view)
 	devices = Devices.scan()
+	Devices.bind_menu_buttons()
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	_start_round(true)
 	_apply_settings()
@@ -138,8 +142,15 @@ func _ready() -> void:
 ## Stops the sound first, so that the audio server has let go of what was
 ## playing by the time the engine shuts down.
 func _quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	set_process(false)
+	set_physics_process(false)
 	sfx.stop_all()
-	await get_tree().create_timer(0.15).timeout
+	# Start the drain interval on a fresh frame, even after a long startup frame.
+	await get_tree().process_frame
+	await get_tree().create_timer(0.25).timeout
 	get_tree().quit()
 
 
@@ -174,7 +185,7 @@ func _parse_args() -> void:
 
 ## A windowed game opens at 16:9, as large as the screen's free area allows.
 func _fit_window() -> void:
-	if OS.get_cmdline_args().has("--resolution"):
+	if settings.fullscreen or DisplayServer.window_get_size() != Vector2i(1920, 1080):
 		return
 	var free := DisplayServer.screen_get_usable_rect()
 	var scale := minf(minf(free.size.x / 1920.0, free.size.y / 1080.0), 1.0) * 0.96
@@ -191,6 +202,7 @@ func _apply_settings() -> void:
 	stage.apply_quality(settings.quality)
 	for view in views:
 		view.apply_quality(settings.quality)
+		view.shake_scale = settings.shake
 		view.set_marks(settings.strong_marks)
 		view.set_flash(0.2 if settings.reduce_flash else 1.0)
 
@@ -200,14 +212,23 @@ func _on_settings_changed() -> void:
 	settings.save()
 
 
-func _on_joy_changed(_device: int, _connected: bool) -> void:
-	devices = Devices.scan()
-	for i in 4:
-		var d = seats[i]
-		if d != null and not devices.has(d):
-			seats[i] = null
-	if state == LOBBY:
-		screens.refresh_lobby(_lobby_hint())
+func _on_joy_changed(id: int, connected: bool) -> void:
+	if connected:
+		devices.append(Devices.make_gamepad(id))
+		return
+	for d in devices:
+		if d.kind != Devices.GAMEPAD or d.id != id:
+			continue
+		devices.erase(d)
+		var seat := seats.find(d)
+		if seat >= 0:
+			seats[seat] = null
+			if not attract:
+				bots[seat] = Bot.new(round.players[seat], round, settings.bot_level, _seed * 31 + seat + 1)
+				views[seat].set_caption("BOT  %s" % BOT_NAMES[settings.bot_level])
+			if state == LOBBY:
+				screens.refresh_lobby(_lobby_hint())
+		return
 
 
 # ---- flow -----------------------------------------------------------------
@@ -218,14 +239,16 @@ func _enter_title() -> void:
 	seats = [null, null, null, null]
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
-	screens.show_title()
+	screens.show_title(settings)
 	screens.set_hud("")
 
 
 func _enter_lobby() -> void:
 	state = LOBBY
 	paused = false
-	seats = [null, null, null, null]
+	# A button that opened the lobby must be released before it can join.
+	for d in devices:
+		Devices.poll(d)
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
 	settings.save()
@@ -238,7 +261,7 @@ func _lobby_hint() -> String:
 	for d in seats:
 		if d != null:
 			lines.append("%s:  %s" % [d.title, d.help])
-	lines.append("Enter or Start begins the match")
+	lines.append("Enter or Start begins the match   ·   Esc or B goes back")
 	return "\n".join(lines)
 
 
@@ -285,9 +308,9 @@ func _set_paused(value: bool) -> void:
 		return
 	paused = value
 	if paused:
-		screens.show_pause()
+		screens.show_pause(settings)
 	elif state == ROUND_END or state == MATCH_END:
-		screens.show_results(_result_heading, _result_lines, "")
+		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "")
 	else:
 		screens.hide_all()
 
@@ -308,18 +331,16 @@ func _on_round_over(ranks: Array[int]) -> void:
 	var winner: int = ranks.find(1)
 	sfx.play("win", winner, -2.0)
 	_result_heading = "%s TAKES THE ROUND" % Palette.SEAT_NAMES[winner].to_upper()
-	_result_lines = _standings_text(ranks)
-	screens.show_results(_result_heading, _result_lines, "")
+	_show_standings("")
 	screens.set_hud("")
 
 
-func _standings_text(ranks: Array[int]) -> String:
-	var lines: Array[String] = []
-	var place := 1
+func _show_standings(hint: String) -> void:
+	var rows: Array = []
 	for seat: int in contest.standings():
-		lines.append("%d.  %s   %d points   +%d" % [place, Palette.SEAT_NAMES[seat], contest.scores[seat], Defs.POINTS_BY_RANK[ranks[seat]]])
-		place += 1
-	return "\n".join(lines)
+		var gain: int = Defs.POINTS_BY_RANK[contest.last_ranks[seat]]
+		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]], "%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain]])
+	screens.show_results(_result_heading, contest.target, rows, hint)
 
 
 func _after_results() -> void:
@@ -329,7 +350,7 @@ func _after_results() -> void:
 			var champion: int = contest.champion()
 			sfx.play("win", champion, 0.0)
 			_result_heading = "%s WINS THE MATCH" % Palette.SEAT_NAMES[champion].to_upper()
-			screens.show_results(_result_heading, _standings_text(contest.last_ranks), "Enter or A returns to the lobby")
+			_show_standings("Enter or A returns to the lobby")
 		else:
 			state = PLAYING
 			_start_round(false)
@@ -354,11 +375,6 @@ func _physics_process(_delta: float) -> void:
 				break
 		if paused:
 			return
-		if state != PLAYING:
-			for d in devices:
-				if d.join_pressed and state == ROUND_END:
-					_after_results()
-					break
 	if paused:
 		return
 	if state == PLAYING or state == TITLE or state == LOBBY:
@@ -439,6 +455,7 @@ func _on_event(e: Dictionary) -> void:
 			if not quiet:
 				sfx.play("swap", e.player, -8.0)
 		"clear":
+			views[e.player].refresh()
 			var rows: Array = e.rows
 			_last_clear[e.player] = rows
 			for y: int in rows:
@@ -485,7 +502,8 @@ func _on_event(e: Dictionary) -> void:
 					_tide_shown = true
 					screens.flash_center("THE TIDE RISES", 1.6)
 		"out":
-			views[e.player].refresh()
+			for view in views:
+				view.refresh()
 			views[e.player].set_out(e.rank)
 			views[e.player].hold_foiled()
 			var colors: Array = []
@@ -548,7 +566,7 @@ func _update_hud() -> void:
 	var first := Defs.TIDE_START_TICKS + Defs.TIDE_FIRST_GAP_TICKS
 	var tide := "THE TIDE IS RISING"
 	if round.play_ticks < first:
-		var left := (first - round.play_ticks) / 60
+		var left := ceili((first - round.play_ticks) / 60.0)
 		tide = "TIDE IN %d:%02d" % [left / 60, left % 60]
 	screens.set_hud("ROUND %d      FIRST TO %d      %s" % [contest.rounds_played + 1, contest.target, tide])
 
@@ -557,8 +575,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_F11:
 			settings.fullscreen = not settings.fullscreen
+			screens.sync_fullscreen(settings.fullscreen)
 			_on_settings_changed()
-		elif event.physical_keycode == KEY_ESCAPE and screens.mode() == "" and (state == PLAYING or state == ROUND_END or state == MATCH_END):
+		elif event.physical_keycode == KEY_ESCAPE and (screens.mode() == "" or screens.mode() == "results") and state in [PLAYING, ROUND_END, MATCH_END]:
 			_set_paused(true)
 			get_viewport().set_input_as_handled()
 

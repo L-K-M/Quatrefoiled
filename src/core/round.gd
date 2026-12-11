@@ -45,6 +45,7 @@ func setup(p_seed: int, count: int = 4) -> void:
 		players.append(p)
 		p.begin(i, Defs.SEAT_COLORS[i], self, p_seed * 7919 + i * 104729 + 1)
 	for p in players:
+		p.table = [draw_piece(p), draw_piece(p)]
 		p.spawn_active()
 
 
@@ -53,18 +54,25 @@ func push_event(type: String, data: Dictionary) -> void:
 	events.append(data)
 
 
+func _refill_bag() -> void:
+	var chunk: Array[int] = []
+	for s in Defs.SHAPE_COUNT:
+		chunk.append(s)
+	for i in range(Defs.SHAPE_COUNT - 1, 0, -1):
+		var j := bag_rng.randi_range(0, i)
+		var t := chunk[i]
+		chunk[i] = chunk[j]
+		chunk[j] = t
+	bag.append_array(chunk)
+
+
 ## Every glazier draws the same shapes in the same order; the colour depends
 ## on who the glass is for.
 func draw_piece(p) -> Dictionary:
-	if bag.is_empty():
-		for s in Defs.SHAPE_COUNT:
-			bag.append(s)
-		for i in range(Defs.SHAPE_COUNT - 1, 0, -1):
-			var j := bag_rng.randi_range(0, i)
-			var t := bag[i]
-			bag[i] = bag[j]
-			bag[j] = t
-	var shape: int = bag.pop_back()
+	while p.draw_index >= bag.size():
+		_refill_bag()
+	var shape: int = bag[p.draw_index]
+	p.draw_index += 1
 	var pal: Array[int] = p.palette()
 	return {"shape": shape, "color": pal[p.rng.randi() % pal.size()]}
 
@@ -172,9 +180,12 @@ func _rise_tide() -> void:
 		p.cullet_pid += Defs.WELL_W
 		if p.well.has_piece:
 			p.well.py += 1
+			p.lowest_py += 1
+		for i in p.clearing_rows.size():
+			p.clearing_rows[i] += 1
 	push_event("tide", {"count": tide_count})
-	_tide_gap = maxi(Defs.TIDE_MIN_GAP_TICKS, int(_tide_gap * Defs.TIDE_GAP_DECAY))
 	_tide_next = play_ticks + _tide_gap
+	_tide_gap = maxi(Defs.TIDE_MIN_GAP_TICKS, int(_tide_gap * Defs.TIDE_GAP_DECAY))
 
 
 func eliminate(p) -> void:

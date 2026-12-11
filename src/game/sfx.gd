@@ -22,7 +22,7 @@ var _voices: Array = []          # [seat][voice] of AudioStreamPlayer3D
 var _next := 0
 var _pads: Array = []            # one looping AudioStreamPlayer per chord
 var _pad_streams: Array = []
-var _pad_ready := false
+var _pad_task := -1
 var _pad_timer := 0.0
 var _pad_index := 0
 
@@ -49,7 +49,7 @@ func _ready() -> void:
 			add_child(player)
 			row.append(player)
 		_voices.append(row)
-	WorkerThreadPool.add_task(_build_pads)
+	_pad_task = WorkerThreadPool.add_task(_build_pads)
 
 
 ## The music is a slow organ pad that moves through four chords. Each chord
@@ -59,7 +59,6 @@ func _build_pads() -> void:
 	for chord: Array in PAD_CHORDS:
 		streams.append(_pad_stream(chord))
 	_pad_streams = streams
-	_pad_ready = true
 
 
 func _pad_stream(chord: Array) -> AudioStreamWAV:
@@ -90,25 +89,28 @@ func _pad_stream(chord: Array) -> AudioStreamWAV:
 
 ## Stops everything that is playing.
 func stop_all() -> void:
+	set_process(false)
 	for player: AudioStreamPlayer in _pads:
 		player.stop()
-	for row: Array in _voices:
-		for player: AudioStreamPlayer3D in row:
-			player.stop()
-
-
-func _exit_tree() -> void:
-	stop_all()
-	for player: AudioStreamPlayer in _pads:
 		player.stream = null
 	for row: Array in _voices:
 		for player: AudioStreamPlayer3D in row:
+			player.stop()
 			player.stream = null
 
 
+func _exit_tree() -> void:
+	if _pad_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_pad_task)
+	stop_all()
+
+
 func _process(delta: float) -> void:
-	if not _pad_ready or _pads.is_empty():
-		return
+	if _pad_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_pad_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_pad_task)
+		_pad_task = -1
 	if _pads[0].stream == null:
 		for i in _pads.size():
 			_pads[i].stream = _pad_streams[i]

@@ -5,6 +5,7 @@ extends Control
 const OptionList = preload("res://src/ui/option_list.gd")
 const Palette = preload("res://src/view/palette.gd")
 
+signal title_pressed
 signal play_pressed
 signal quit_pressed
 signal start_pressed
@@ -31,6 +32,10 @@ var _display: Font
 var _text: Font
 var _seats: Array = []
 var _seat_rows: Array[int] = []
+var _skill_row := 0
+var _target_row := 0
+var _start_row := 0
+var _fullscreen_row := 0
 
 ## Four glass foils in the four seat colours, leaded together: the game's mark.
 class FoilMark extends Control:
@@ -51,15 +56,13 @@ class FoilMark extends Control:
 			draw_polyline(points, lead, 2.5, true)
 
 
-const HELP := "Glass falls into your window. Fill a row and it shatters.
+const HELP := "Keep your window standing. Fill a row with glass to shatter it. You can swap the falling piece with the one waiting on your table. The piece you put back falls next.
 
-The piece that completes a row decides where the shards fly: they go to the window of that glass's colour. Clear glass scatters to every rival.
+The glass that finishes a row chooses your rival. Ruby glass sends shards to Ruby. Clear glass divides them among surviving rivals.
 
-Two pieces wait on your table. Swap them at any time; the one you put back falls next.
+Incoming shards wait in the tray beside your window. Clear rows to break them before they rise from below. One row is enough to defend. Clear several at once, or on consecutive drops, to send shards back.
 
-Shards wait in the tray beside a window, then rise as cullet. Your own shatters break waiting cullet first. A single row only breaks one waiting row; doubles, triples and fours fly, and rows cleared on consecutive drops fly further. Cullet that lands is a hit: the window is foiled, and the name says by whom.
-
-After a minute the tide comes in: cullet rises in every window, faster and faster. The last window standing wins the round. Rounds score 4, 3, 2, 1; first to the target takes the match."
+At 1:06 the tide starts lifting every stack. The last window standing wins the round. First through fourth place earn 4, 3, 2 and 1 point. Reach the match target to win."
 
 
 func _ready() -> void:
@@ -121,8 +124,9 @@ func _ready() -> void:
 	_place(_list, Control.PRESET_CENTER, -330, -170, 330, 430)
 	_list.changed.connect(_on_changed)
 
-	_hint = _label(_text, 24, Color(0.78, 0.74, 0.66))
+	_hint = _label(_text, 27, Color(0.90, 0.87, 0.80))
 	_place(_hint, Control.PRESET_CENTER_BOTTOM, -800, -100, 800, -28)
+	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -176,6 +180,7 @@ func _open(mode: String, dim: float) -> void:
 	_dim.color = Color(0.0, 0.0, 0.0, dim)
 	_list.clear()
 	_list.visible = true
+	_list.set_process_unhandled_input(mode != "results")
 	_list.accept_enabled = true
 	_list.offset_top = -170.0
 	_list.offset_bottom = 430.0
@@ -200,7 +205,8 @@ func hide_all() -> void:
 	_mark.visible = false
 
 
-func show_title() -> void:
+func show_title(settings: RefCounted) -> void:
+	_settings = settings
 	_open("title", 0.42)
 	_heading.text = "QUATREFOILED"
 	_sub.text = "A falling-glass contest for up to four players"
@@ -217,15 +223,19 @@ func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
 	_open("lobby", 0.5)
 	_list.accept_enabled = false
 	_heading.text = "TAKE A SEAT"
-	_sub.text = "Press any of your game buttons to join. Windows without a player are filled by bots."
+	_sub.text = "Join with Space, Slash, N, Numpad 0 or gamepad A. Use Swap to leave your seat."
 	_seat_rows = []
 	for i in 4:
 		_seat_rows.append(_list.add_text("%s window" % Palette.SEAT_NAMES[i], _seat_text(i)))
-	_list.add_option("Bot skill", ["Easy", "Normal", "Hard"], settings.bot_level)
-	_list.add_option("Match length", ["First to 5", "First to 10", "First to 15"], settings.target_index)
-	_list.add_action("Start match", func(): start_pressed.emit())
-	_list.focus = 4
+	_skill_row = _list.add_option("Bot skill", ["Easy", "Normal", "Hard"], settings.bot_level)
+	_target_row = _list.add_option("Match length", ["First to 5", "First to 10", "First to 15"], settings.target_index)
+	_start_row = _list.add_action(_start_label(), func(): start_pressed.emit())
+	_list.focus = _skill_row
 	_hint.text = ready_hint
+
+
+func _start_label() -> String:
+	return "Watch bots play" if _seats.count(null) == _seats.size() else "Start match"
 
 
 func _seat_text(seat: int) -> String:
@@ -238,6 +248,7 @@ func refresh_lobby(ready_hint: String) -> void:
 		return
 	for i in 4:
 		_list.set_text(_seat_rows[i], _seat_text(i))
+	_list.set_label(_start_row, _start_label())
 	_hint.text = ready_hint
 
 
@@ -251,7 +262,7 @@ func show_help(return_to: String) -> void:
 	_list.offset_top = 290.0
 	_list.offset_bottom = 380.0
 	_list.add_action("Back", func(): _go_back())
-	_hint.text = "Enter, A or Esc to go back"
+	_hint.text = "Enter, A, Esc or B to go back"
 
 
 func show_settings(settings: RefCounted, return_to: String) -> void:
@@ -267,15 +278,21 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Effects", steps, int(round(settings.effects * 10.0)))
 	_list.add_option("Music", steps, int(round(settings.music * 10.0)))
 	_list.add_option("Quality", ["Low", "Medium", "High", "Ultra"], settings.quality)
-	_list.add_option("Fullscreen", ["Off", "On"], 1 if settings.fullscreen else 0)
+	_fullscreen_row = _list.add_option("Fullscreen", ["Off", "On"], 1 if settings.fullscreen else 0)
 	_list.add_option("Screen shake", ["Off", "Gentle", "Full"], int(round(settings.shake * 2.0)))
 	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
 	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
 	_list.add_action("Back", func(): _go_back())
-	_hint.text = "Left and right change a setting   Enter, A or Esc to go back"
+	_hint.text = "Left and right change a setting   Enter, A, Esc or B to go back"
 
 
-func show_pause() -> void:
+func sync_fullscreen(enabled: bool) -> void:
+	if _mode == "settings":
+		_list.set_option(_fullscreen_row, int(enabled))
+
+
+func show_pause(settings: RefCounted) -> void:
+	_settings = settings
 	_open("pause", 0.6)
 	_heading.text = "PAUSED"
 	_sub.text = ""
@@ -283,15 +300,15 @@ func show_pause() -> void:
 	_list.add_action("Restart match", func(): restart_pressed.emit())
 	_list.add_action("Settings", func(): show_settings(_settings, "pause"))
 	_list.add_action("Leave match", func(): leave_pressed.emit())
-	_hint.text = "Esc or Start to resume"
+	_hint.text = "Esc, B or Start to resume"
 
 
-func show_results(heading: String, lines: String, hint: String) -> void:
+func show_results(heading: String, target: int, rows: Array, hint: String) -> void:
 	_open("results", 0.55)
-	_list.visible = false
 	_heading.text = heading
-	_sub.text = lines
-	_sub.add_theme_font_size_override("font_size", 32)
+	_sub.text = "Match standings   ·   First to %d" % target
+	for row: Array in rows:
+		_list.add_text(row[0], row[1])
 	_hint.text = hint
 
 
@@ -320,14 +337,21 @@ func flash_center(text: String, seconds: float = 1.2) -> void:
 
 func _go_back() -> void:
 	if _return_to == "pause":
-		show_pause()
+		show_pause(_settings)
 	elif _return_to == "lobby":
 		show_lobby(_settings, _seats, _hint.text)
 	else:
-		show_title()
+		show_title(_settings)
 
 
 func _on_changed(index: int) -> void:
+	if _mode == "lobby":
+		if index == _skill_row:
+			_settings.bot_level = _list.option_value(index)
+		elif index == _target_row:
+			_settings.target_index = _list.option_value(index)
+		_settings.save()
+		return
 	if _mode != "settings":
 		return
 	var s = _settings
@@ -353,11 +377,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				resume_pressed.emit()
 				get_viewport().set_input_as_handled()
 			"lobby":
-				leave_pressed.emit()
+				title_pressed.emit()
 				get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and not _list.accept_enabled:
 		# in the lobby the confirm button belongs to joining; Enter is the keyboard's start key
-		if event is InputEventKey and event.physical_keycode == KEY_ENTER:
+		if event is InputEventKey and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			start_pressed.emit()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _mode == "results":

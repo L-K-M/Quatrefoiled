@@ -25,9 +25,9 @@ From this directory:
 godot --path .
 ```
 
-Godot 4.7.2 is what it was built and tested with. Press Play, then press any
-of your game buttons to take a seat; windows without a player are played by
-bots, so one to four people can play.
+Godot 4.7.2 is what it was built and tested with. Choose Play, then take a seat with Space, /, N or Numpad 0 for keyboard
+layouts A–D, or A on a gamepad. Use your swap button to leave your seat.
+Bots fill the remaining windows. Start with all four seats empty to watch a bot match.
 
 ## Controls
 
@@ -64,7 +64,8 @@ tests/        rule tests and a bot-versus-bot balance run
 ```
 
 ```
-godot --headless --path . -s tests/run_tests.gd     # 256 checks
+godot --headless --path . -s tests/run_tests.gd     # rule checks
+godot --headless --path . -s tests/run_flow.gd      # menu and controller checks
 godot --headless --path . -s tests/sim.gd -- 40     # 40 rounds per line-up
 ```
 

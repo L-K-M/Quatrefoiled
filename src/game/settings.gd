@@ -22,12 +22,12 @@ func load_file() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return false
-	master = cfg.get_value("audio", "master", master)
-	effects = cfg.get_value("audio", "effects", effects)
-	music = cfg.get_value("audio", "music", music)
+	master = clampf(cfg.get_value("audio", "master", master), 0.0, 1.0)
+	effects = clampf(cfg.get_value("audio", "effects", effects), 0.0, 1.0)
+	music = clampf(cfg.get_value("audio", "music", music), 0.0, 1.0)
 	quality = clampi(int(cfg.get_value("video", "quality", quality)), 0, 3)
 	fullscreen = cfg.get_value("video", "fullscreen", fullscreen)
-	shake = cfg.get_value("video", "shake", shake)
+	shake = clampf(cfg.get_value("video", "shake", shake), 0.0, 1.0)
 	reduce_flash = cfg.get_value("access", "reduce_flash", reduce_flash)
 	strong_marks = cfg.get_value("access", "strong_marks", strong_marks)
 	bot_level = clampi(int(cfg.get_value("match", "bot_level", bot_level)), 0, 2)

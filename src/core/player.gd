@@ -15,6 +15,7 @@ var rng := RandomNumberGenerator.new()
 var alive := true
 var rank := 0
 var table: Array = []          # [{shape, color}, {shape, color}]; [0] is the piece in play
+var draw_index := 0
 var tray: Array = []           # oldest first: {rows, ready, from}
 var combo := 0
 var lines := 0
@@ -47,7 +48,8 @@ func begin(p_index: int, p_color: int, p_host: RefCounted, p_seed: int) -> void:
 	well.clear()
 	alive = true
 	rank = 0
-	table = [_h().draw_piece(self), _h().draw_piece(self)]
+	table = []
+	draw_index = 0
 	tray = []
 	combo = 0
 	lines = 0
@@ -116,7 +118,9 @@ func recolor(dead_color: int) -> void:
 		if g.color == dead_color:
 			g.color = pal[rng.randi() % pal.size()]
 	if well.has_piece and well.color == dead_color:
-		well.color = pal[rng.randi() % pal.size()]
+		well.color = table[0].color
+	if clear_timer > 0 and clear_color == dead_color:
+		clear_color = table[0].color
 
 
 ## Starts the piece on the table. Returns false (and is eliminated) if the
@@ -165,6 +169,7 @@ func step(pad: Pad) -> void:
 	var interval: int = Defs.fall_ticks(_h().play_ticks)
 	if pad.soft:
 		interval = mini(interval, Defs.SOFT_DROP_TICKS)
+		fall_timer = mini(fall_timer, interval)
 	fall_timer -= 1
 	if fall_timer <= 0:
 		fall_timer = interval

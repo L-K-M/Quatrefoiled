@@ -42,7 +42,7 @@ class Device:
 	var help := ""
 	var keys: Array = []
 	var pad := Pad.new()            # held directions, one-shot buttons
-	var join_pressed := false       # one-shot: any gameplay button
+	var join_pressed := false       # one-shot: keyboard hard drop or gamepad A
 	var back_pressed := false       # one-shot: swap
 	var pause_pressed := false      # one-shot: Start or P (Esc is left to the menus)
 	var _prev := {}
@@ -59,11 +59,11 @@ static func make_keyboard(layout: int) -> Device:
 	return d
 
 
-static func make_gamepad(joy: int, number: int) -> Device:
+static func make_gamepad(joy: int) -> Device:
 	var d := Device.new()
 	d.kind = GAMEPAD
 	d.id = joy
-	d.title = "Gamepad %d" % number
+	d.title = "Gamepad %d" % (joy + 1)
 	d.help = "Stick or D-pad move   A turn   B turn back   X drop   Y swap"
 	return d
 
@@ -75,8 +75,18 @@ static func scan() -> Array:
 		out.append(make_keyboard(i))
 	var pads := Input.get_connected_joypads()
 	for n in pads.size():
-		out.append(make_gamepad(pads[n], n + 1))
+		out.append(make_gamepad(pads[n]))
 	return out
+
+
+## Godot supplies gamepad directions, but its default confirm/back are keyboard-only.
+static func bind_menu_buttons() -> void:
+	for action: String in ["ui_accept", "ui_cancel"]:
+		var event := InputEventJoypadButton.new()
+		event.device = -1
+		event.button_index = JOY_BUTTON_A if action == "ui_accept" else JOY_BUTTON_B
+		if not InputMap.action_has_event(action, event):
+			InputMap.action_add_event(action, event)
 
 
 static func _button(d: Device, button: int) -> bool:
@@ -94,6 +104,7 @@ static func poll(d: Device) -> void:
 	var hard := false
 	var swap := false
 	var pause := false
+	var join := false
 	if d.kind == KEYBOARD:
 		left = Input.is_physical_key_pressed(d.keys[LEFT])
 		right = Input.is_physical_key_pressed(d.keys[RIGHT])
@@ -102,6 +113,7 @@ static func poll(d: Device) -> void:
 		ccw = Input.is_physical_key_pressed(d.keys[CCW])
 		hard = Input.is_physical_key_pressed(d.keys[HARD])
 		swap = Input.is_physical_key_pressed(d.keys[SWAP])
+		join = hard
 		pause = Input.is_physical_key_pressed(KEY_P)
 	else:
 		var x := Input.get_joy_axis(d.id, JOY_AXIS_LEFT_X)
@@ -119,8 +131,9 @@ static func poll(d: Device) -> void:
 		ccw = _button(d, JOY_BUTTON_B) or _button(d, JOY_BUTTON_LEFT_SHOULDER)
 		hard = _button(d, JOY_BUTTON_X) or _button(d, JOY_BUTTON_DPAD_UP) or Input.get_joy_axis(d.id, JOY_AXIS_TRIGGER_RIGHT) > 0.6
 		swap = _button(d, JOY_BUTTON_Y) or Input.get_joy_axis(d.id, JOY_AXIS_TRIGGER_LEFT) > 0.6
+		join = _button(d, JOY_BUTTON_A)
 		pause = _button(d, JOY_BUTTON_START)
-	var now := {"cw": cw, "ccw": ccw, "hard": hard, "swap": swap, "pause": pause}
+	var now := {"cw": cw, "ccw": ccw, "hard": hard, "swap": swap, "pause": pause, "join": join}
 	var was: Dictionary = d._prev
 	d.pad.left = left
 	d.pad.right = right
@@ -129,7 +142,7 @@ static func poll(d: Device) -> void:
 	d.pad.rot_ccw = ccw and not was.get("ccw", false)
 	d.pad.hard = hard and not was.get("hard", false)
 	d.pad.swap = swap and not was.get("swap", false)
-	d.join_pressed = (cw or ccw or hard) and not (was.get("cw", false) or was.get("ccw", false) or was.get("hard", false))
+	d.join_pressed = join and not was.get("join", false)
 	d.back_pressed = d.pad.swap
 	d.pause_pressed = pause and not was.get("pause", false)
 	d._prev = now
