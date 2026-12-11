@@ -50,6 +50,13 @@ var _foiled_time := 0.0
 var _foiled_span := 1.0
 var _foiled_since := 99.0
 var _foiled_from := -1
+var callout_label: Label3D
+var _callout_time := 0.0
+var _callout_span := 1.0
+var _target_scrim: MeshInstance3D
+var _target_material: ShaderMaterial
+var _target_time := 0.0
+var _target_span := 1.0
 var _base_position := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
 
@@ -99,6 +106,7 @@ func bind(p_player, caption: String, score: int) -> void:
 	set_score(score)
 	status_label.visible = false
 	clear_foiled()
+	clear_callouts()
 	_tray_key = -1
 	_lift = 0.0
 	_shake = 0.0
@@ -170,6 +178,26 @@ func _build_labels() -> void:
 	_foiled_scrim.position = Vector3(1.0, 2.82, 0.28)
 	_foiled_scrim.visible = false
 	add_child(_foiled_scrim)
+	# attack callout above the arch: "+N" rows sent, or "CHAIN xN  +N"
+	callout_label = _label(font, 92, Color(1.0, 1.0, 1.0))
+	callout_label.position = Vector3(1.0, (Layout.SPRING - Layout.SILL) + Layout.ARCH_RISE + 0.42, 0.34)
+	callout_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	callout_label.outline_size = 14
+	callout_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.92)
+	callout_label.visible = false
+	# coloured frame around the glass while a rival's cullet is aimed at this window
+	_target_scrim = MeshInstance3D.new()
+	var frame := QuadMesh.new()
+	var well_h := Layout.SPRING - Layout.SILL
+	frame.size = Vector2(2.06, well_h + 0.14)
+	_target_scrim.mesh = frame
+	_target_material = ShaderMaterial.new()
+	_target_material.shader = load("res://src/view/shaders/outline.gdshader")
+	_target_scrim.material_override = _target_material
+	_target_scrim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_target_scrim.position = Vector3(1.0, well_h * 0.5 + 0.07, 0.26)
+	_target_scrim.visible = false
+	add_child(_target_scrim)
 	set_caption(Palette.SEAT_NAMES[seat].to_upper())
 	set_score(0)
 
@@ -237,6 +265,32 @@ func clear_foiled() -> void:
 	_foiled_time = 0.0
 	_foiled_since = 99.0
 	_foiled_from = -1
+
+
+## A rival's cullet is on its way from this window: say how many rows and, on
+## a chain, the multiplier. Sits above the arch so it does not cover the glass.
+func show_callout(text: String, color: Color) -> void:
+	callout_label.text = text
+	callout_label.modulate = color.lerp(Color(1.0, 1.0, 1.0), 0.35)
+	callout_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.92)
+	callout_label.visible = true
+	_callout_span = 1.4
+	_callout_time = _callout_span
+
+
+## A rival's cullet is aimed at this window: outline the glass in the sent colour.
+func show_target(color: Color) -> void:
+	_target_material.set_shader_parameter("tint", Color(color.r, color.g, color.b, 1.0))
+	_target_scrim.visible = true
+	_target_span = 1.1
+	_target_time = _target_span
+
+
+func clear_callouts() -> void:
+	callout_label.visible = false
+	_target_scrim.visible = false
+	_callout_time = 0.0
+	_target_time = 0.0
 
 
 ## Glass marks are stronger for players who cannot rely on hue.
@@ -382,6 +436,7 @@ func _process(delta: float) -> void:
 	_lift = move_toward(_lift, 0.0, delta * 7.0)
 	_shake = move_toward(_shake, 0.0, delta * 3.0)
 	_update_foiled(delta)
+	_update_callouts(delta)
 	_panes_node.position = Vector3(0, -_lift * Layout.CELL, 0)
 	var jolt := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0), 0.0) * _shake * shake_scale * 0.02
 	position = _base_position + jolt
@@ -406,6 +461,28 @@ func _update_foiled(delta: float) -> void:
 	foiled_label.outline_modulate.a = 0.92 * alpha
 	foiled_by_label.outline_modulate.a = 0.92 * alpha
 	_scrim_material.set_shader_parameter("strength", 0.8 * minf(alpha * 1.5, 1.0))
+
+
+## The attack callout pops in, holds, then fades; the target frame fades out.
+func _update_callouts(delta: float) -> void:
+	if _callout_time > 0.0:
+		_callout_time -= delta
+		if _callout_time <= 0.0:
+			callout_label.visible = false
+		else:
+			var t := 1.0 - _callout_time / _callout_span
+			var pop := pow(maxf(1.0 - t / 0.14, 0.0), 2.0) * 0.3 * flash_scale
+			var alpha := clampf((1.0 - t) / 0.25, 0.0, 1.0)
+			callout_label.scale = Vector3.ONE * (1.0 + pop)
+			callout_label.modulate.a = alpha
+			callout_label.outline_modulate.a = 0.92 * alpha
+	if _target_time > 0.0:
+		_target_time -= delta
+		if _target_time <= 0.0:
+			_target_scrim.visible = false
+		else:
+			var t := 1.0 - _target_time / _target_span
+			_target_material.set_shader_parameter("strength", 0.9 * clampf((1.0 - t) / 0.3, 0.0, 1.0))
 
 
 func _update_active(delta: float) -> void:
