@@ -22,6 +22,7 @@ const ROUND_END := 3
 const MATCH_END := 4
 const BOT_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 const COUNT_TICKS := 60
+const MIN_WINDOW := Vector2i(960, 540)
 
 var settings: Settings
 var stage: Node3D
@@ -184,21 +185,50 @@ func _parse_args() -> void:
 
 
 ## A windowed game opens at 16:9, as large as the screen's free area allows.
+## When the screen has no room for the 1920x1080 the project asks for, the
+## system squeezes the window into the free area (on macOS it opens zoomed)
+## and its shape is lost, so a size other than 1920x1080 is only kept, as a
+## deliberate choice such as --resolution, when the window was not squeezed.
 func _fit_window() -> void:
-	if settings.fullscreen or DisplayServer.window_get_size() != Vector2i(1920, 1080):
+	get_window().min_size = MIN_WINDOW
+	if settings.fullscreen or Engine.is_embedded_in_editor():
 		return
 	var free := DisplayServer.screen_get_usable_rect()
-	var scale := minf(minf(free.size.x / 1920.0, free.size.y / 1080.0), 1.0) * 0.96
+	if free.size.x <= 0 or free.size.y <= 0:
+		return
+	var zoomed := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED
+	var outer := DisplayServer.window_get_size_with_decorations()
+	var squeezed := zoomed or outer.x >= free.size.x or outer.y >= free.size.y
+	if DisplayServer.window_get_size() != Vector2i(1920, 1080) and not squeezed:
+		return
+	if zoomed:
+		# Leaving the zoomed state is animated by the system and would undo a
+		# size set now, so wait until the window has settled.
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		var last := Vector2i.ZERO
+		for i in 30:
+			await get_tree().process_frame
+			var now := DisplayServer.window_get_size()
+			if now == last and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+				break
+			last = now
+		if _quitting or settings.fullscreen:
+			return
+	var frame := DisplayServer.window_get_size_with_decorations() - DisplayServer.window_get_size()
+	var room := Vector2(free.size - frame)
+	var scale := minf(minf(room.x / 1920.0, room.y / 1080.0), 1.0) * 0.96
 	var want := Vector2i(int(1920.0 * scale), int(1080.0 * scale))
 	DisplayServer.window_set_size(want)
-	DisplayServer.window_set_position(free.position + (free.size - want) / 2)
+	DisplayServer.window_set_position(free.position + (free.size - want - frame) / 2)
 
 
 func _apply_settings() -> void:
 	sfx.set_volumes(settings.master, settings.effects, settings.music)
-	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
-	if DisplayServer.window_get_mode() != mode:
-		DisplayServer.window_set_mode(mode)
+	# Only full screen is a setting; a zoomed or resized window stays as it is.
+	var mode := DisplayServer.window_get_mode()
+	var full := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	if settings.fullscreen != full:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	stage.apply_quality(settings.quality)
 	for view in views:
 		view.apply_quality(settings.quality)
