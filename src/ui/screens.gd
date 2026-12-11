@@ -17,6 +17,8 @@ signal settings_changed
 signal confirm_pressed
 
 var _dim: ColorRect
+var _panel: Panel
+var _panel_style: StyleBoxFlat
 var _heading: Label
 var _sub: Label
 var _body: Label
@@ -97,6 +99,28 @@ func _ready() -> void:
 	_dim.color = Color(0.0, 0.0, 0.0, 0.0)
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dim)
+
+	# A dark pane of glass leaded over the hall, so the words sit on a
+	# readable surface instead of fighting the bright windows.
+	_panel_style = StyleBoxFlat.new()
+	_panel_style.bg_color = Color(0.026, 0.028, 0.036, 0.90)
+	_panel_style.border_width_left = 2
+	_panel_style.border_width_top = 2
+	_panel_style.border_width_right = 2
+	_panel_style.border_width_bottom = 2
+	_panel_style.border_color = Color(0.62, 0.50, 0.26, 0.50)
+	_panel_style.corner_radius_top_left = 16
+	_panel_style.corner_radius_top_right = 16
+	_panel_style.corner_radius_bottom_left = 16
+	_panel_style.corner_radius_bottom_right = 16
+	_panel_style.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	_panel_style.shadow_size = 18
+	_panel_style.shadow_offset = Vector2(0.0, 6.0)
+	_panel = Panel.new()
+	_panel.add_theme_stylebox_override("panel", _panel_style)
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.visible = false
+	add_child(_panel)
 
 	_hud_top = _label(_display, 24, Color(0.93, 0.82, 0.55))
 	_place(_hud_top, Control.PRESET_CENTER_TOP, -600, 12, 600, 50)
@@ -230,12 +254,45 @@ func _open(mode: String, dim: float) -> void:
 	_hud_center.visible = false
 	_center_time = 0.0
 	_mark.visible = mode == "title"
+	_place_panel(mode)
+
+
+## Sizes the dark pane behind the content of each screen. Offsets are from
+## the screen centre, in the 1920x1080 canvas.
+func _place_panel(mode: String) -> void:
+	match mode:
+		"title":
+			_set_panel(-440, -470, 440, 140)
+		"lobby":
+			# the 5-line hint of a full four-seat lobby grows up from the bottom
+			_set_panel(-440, -470, 440, 300)
+		"settings":
+			_set_panel(-440, -470, 440, 360)
+		"pause":
+			_set_panel(-440, -470, 440, 180)
+		"help":
+			_set_panel(-520, -470, 520, 440)
+		"results":
+			# "SAPPHIRE TAKES THE ROUND" is about 1590 px wide
+			_set_panel(-840, -470, 840, 200)
+		_:
+			_panel.visible = false
+
+
+func _set_panel(left: float, top: float, right: float, bottom: float) -> void:
+	_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_panel.offset_left = left
+	_panel.offset_top = top
+	_panel.offset_right = right
+	_panel.offset_bottom = bottom
+	_panel.visible = true
 
 
 func hide_all() -> void:
 	_mode = ""
 	_dim.color = Color(0.0, 0.0, 0.0, 0.0)
 	_settings_plate.hide()
+	_panel.visible = false
 	_list.visible = false
 	_list.clear()
 	_heading.visible = false
