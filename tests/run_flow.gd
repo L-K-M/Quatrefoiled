@@ -183,13 +183,27 @@ func run() -> void:
 		if i == 1 or i == 3:
 			view.jolt(8)
 	check(floor_depth > 0.02 and pile <= floor_depth + 0.0001, "kicks piling up dip no deeper than the strongest one (%.4f m, at most %.4f m)" % [pile, floor_depth])
+	# A high-refresh display and uneven frames must use the same dip limit.
+	var peak := 0.0
+	var deltas := [0.0051, 0.008, 0.011]
+	for rate in [144, 240, 0]:
+		for i in 60:
+			var dt: float = 1.0 / rate if rate else deltas[i % deltas.size()]
+			if i % 3 == 0:
+				view.jolt(8)
+			view._process(dt)
+			peak = maxf(peak, view._base_position.y - view.position.y)
+	check(peak <= floor_depth + 0.00001, "off-grid jolts stay within the single-kick depth (%.5f m, at most %.5f m)" % [peak, floor_depth])
+	for i in 60:
+		view._process(1.0 / 60.0)
 	# A change of the setting shows at once on a jolt in progress.
 	view.jolt(4)
 	view._process(1.0 / 60.0)
 	view._process(1.0 / 60.0)
+	var full_offset: float = view.position.y - view._base_position.y
 	view.shake_scale = 0.5
-	view._process(1.0 / 60.0)
-	check(is_equal_approx(view.position.y - view._base_position.y, view._jolt_offset * 0.5), "a gentler setting halves a jolt in progress")
+	view._process(0.0)
+	check(absf(full_offset) > 0.01 and is_equal_approx(view.position.y - view._base_position.y, full_offset * 0.5), "a gentler setting halves a jolt in progress")
 	view.shake_scale = 1.0
 	for i in 60:
 		view._process(1.0 / 60.0)

@@ -45,8 +45,9 @@ var _cells: Array = []
 var _lift := 0.0
 var _jolt_offset := 0.0
 var _jolt_velocity := 0.0
+var _jolt_remainder := 0.0
 ## The jolt is a damped spring (stiffness and damping per unit mass: a dip
-## settles in about half a second), integrated in steps of at most 1/240 s.
+## settles in about half a second), integrated in fixed steps of 1/240 s.
 const JOLT_STIFFNESS := 900.0
 const JOLT_DAMPING := 30.0
 const JOLT_STEP := 1.0 / 240.0
@@ -114,6 +115,7 @@ func bind(p_player, caption: String, score: int) -> void:
 	_lift = 0.0
 	_jolt_offset = 0.0
 	_jolt_velocity = 0.0
+	_jolt_remainder = 0.0
 	position = _base_position
 	_snap = true
 	refresh()
@@ -395,18 +397,19 @@ func _process(delta: float) -> void:
 	_lift = move_toward(_lift, 0.0, delta * 7.0)
 	_update_foiled(delta)
 	_panes_node.position = Vector3(0, -_lift * Layout.CELL, 0)
-	# The jolt is a damped spring back to the base position, vertical only,
-	# integrated in steps of at most 1/240 s so that it moves the same at any
-	# frame rate (a stall longer than a quarter second is not replayed). The
-	# spring runs at full strength and the setting scales what is shown, so
-	# changing it takes effect at once.
-	var span := minf(delta, 0.25)
-	var steps := maxi(1, ceili(span / JOLT_STEP))
-	var h := span / float(steps)
+	# Use the exact same steps as _jolt_room(). Shorter steps at high refresh
+	# rates would damp the spring less and let it dip past the predicted floor.
+	_jolt_remainder += minf(delta, 0.25)
+	var steps := floori(_jolt_remainder / JOLT_STEP)
+	_jolt_remainder -= steps * JOLT_STEP
 	for i in steps:
-		_jolt_velocity += (-JOLT_STIFFNESS * _jolt_offset - JOLT_DAMPING * _jolt_velocity) * h
-		_jolt_offset += _jolt_velocity * h
-	position = _base_position + Vector3(0.0, _jolt_offset * shake_scale, 0.0)
+		_jolt_velocity += (-JOLT_STIFFNESS * _jolt_offset - JOLT_DAMPING * _jolt_velocity) * JOLT_STEP
+		_jolt_offset += _jolt_velocity * JOLT_STEP
+	# Interpolate towards the next step for display only. Scaling here lets
+	# the player turn down a jolt that is already in progress.
+	var next_velocity := _jolt_velocity + (-JOLT_STIFFNESS * _jolt_offset - JOLT_DAMPING * _jolt_velocity) * JOLT_STEP
+	var shown := _jolt_offset + next_velocity * _jolt_remainder
+	position = _base_position + Vector3(0.0, shown * shake_scale, 0.0)
 
 
 ## The FOILED announcement settles from a slightly larger size, holds, then fades.
