@@ -44,6 +44,7 @@ func run() -> void:
 	var game := Main.new()
 	root.add_child(game)
 	game.settings = MemorySettings.new()
+	test_final_foiled(game)
 	game._enter_title()
 	var ui := game.screens
 	# A click anywhere on the results goes on, as Enter or A does.
@@ -118,3 +119,24 @@ func run() -> void:
 	game.free()
 	print("run_flow: %d checks, %d failures" % [checks, failed])
 	quit(1 if failed else 0)
+
+
+func test_final_foiled(game: Main) -> void:
+	game._start_match()
+	game._on_event({"type": "out", "player": 2, "rank": 3})
+	game._on_event({"type": "cullet", "player": 1, "rows": 4, "from": 0})
+	game._on_event({"type": "out", "player": 1, "rank": 2})
+	var ranks: Array[int] = [1, 2, 3, 4]
+	game._on_round_over(ranks)
+	check(game.screens._sub.text.contains("Sapphire finished 2nd · Foiled by Ruby"),
+		"results give the final top-out an unobstructed placing and attacker")
+	game._after_results()
+	game._on_event({"type": "out", "player": 1, "rank": 2})
+	game._on_round_over(ranks)
+	check(not game.screens._sub.text.contains("Foiled by"), "a natural top-out has no attacker in results")
+	game._enter_title()
+	game._on_event({"type": "cullet", "player": 1, "rows": 4, "from": 0})
+	game._on_event({"type": "out", "player": 1, "rank": 2})
+	game._on_round_over(ranks)
+	check(not game.views[1].foiled_label.visible and not game.views[1].status_label.visible,
+		"the attract mode clears result labels behind the title")

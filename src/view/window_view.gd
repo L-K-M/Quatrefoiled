@@ -223,11 +223,16 @@ func show_foiled(rows: int, from_seat: int) -> void:
 ## screen, large, above the placing. A window that topped out on its own
 ## has nobody to blame and shows nothing.
 func hold_foiled() -> void:
-	if _foiled_from < 0 or _foiled_since > 2.5:
+	var culprit := recent_foiled_by()
+	if culprit < 0:
 		return
-	show_foiled(4, _foiled_from)
+	show_foiled(4, culprit)
 	_foiled_span = 2.8
 	_foiled_time = _foiled_span
+
+
+func recent_foiled_by() -> int:
+	return _foiled_from if _foiled_since <= 2.5 else -1
 
 
 func clear_foiled() -> void:

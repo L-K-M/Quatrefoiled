@@ -48,6 +48,7 @@ var _watch: Array = []
 var _count_shown := 0
 var _tide_shown := false
 var _result_heading := ""
+var _final_foiled := ""
 var _rng := RandomNumberGenerator.new()
 
 # Development options, after "--" on the command line.
@@ -286,6 +287,7 @@ func _start_round(p_attract: bool) -> void:
 	_watch = []
 	_count_shown = 0
 	_tide_shown = false
+	_final_foiled = ""
 	for i in 4:
 		var caption := Palette.SEAT_NAMES[i].to_upper()
 		var score := 0
@@ -354,6 +356,8 @@ func _show_standings(hint: String) -> void:
 			var amount: String = ["%d " + rows_word, "%d " + rows_word + " broken", "%d in a row"][["Most cullet sent", "Best defence", "Longest chain"].find(award[0])] % award[2]
 			honours.append("%s   ·   %s, %s" % [award[0], Palette.SEAT_NAMES[award[1]], amount])
 	screens.show_results(_result_heading, contest.target, rows, hint, honours)
+	if state == ROUND_END and _final_foiled != "":
+		screens.add_results_detail(_final_foiled)
 
 
 func _after_results() -> void:
@@ -518,7 +522,13 @@ func _on_event(e: Dictionary) -> void:
 			for view in views:
 				view.refresh()
 			views[e.player].set_out(e.rank)
-			views[e.player].hold_foiled()
+			if e.rank == 2 and not quiet:
+				var culprit: int = views[e.player].recent_foiled_by()
+				if culprit >= 0:
+					_final_foiled = "%s finished 2nd · Foiled by %s" % [
+						Palette.SEAT_NAMES[e.player], Palette.SEAT_NAMES[culprit]]
+			else:
+				views[e.player].hold_foiled()
 			var colors: Array = []
 			var w = round.players[e.player].well
 			for i in Defs.WELL_W * Defs.WELL_H:
