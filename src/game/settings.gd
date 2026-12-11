@@ -26,8 +26,17 @@ var target_index := 1
 ## point resolution, and full size elsewhere.
 static func render_fraction(choice: int) -> float:
 	if choice == 0:
-		return 0.6 if DisplayServer.screen_get_scale() >= 1.5 else 1.0
+		return auto_fraction(DisplayServer.screen_get_scale())
 	return [1.0, 1.0, 0.75, 0.5][choice]
+
+
+## Auto for a screen scale: 60% of a 2x backing resolution, but never below
+## the point resolution, so a 150% screen is drawn at two thirds; 1x and
+## anything up to 1.5x at full size.
+static func auto_fraction(screen_scale: float) -> float:
+	if screen_scale < 1.5:
+		return 1.0
+	return maxf(0.6, 1.0 / screen_scale)
 
 
 ## Reads the saved settings. Returns false when there are none yet.
