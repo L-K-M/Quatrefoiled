@@ -200,6 +200,11 @@ func _apply_settings() -> void:
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, settings.window_mode == 1)
+	if settings.window_mode == 1:
+		# a borderless window has no frame to move or resize it, so fill the screen
+		var free := DisplayServer.screen_get_usable_rect()
+		DisplayServer.window_set_position(free.position)
+		DisplayServer.window_set_size(free.size)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = Settings.FPS_CAPS[settings.fps_cap]
 	stage.apply_quality(settings.quality)
