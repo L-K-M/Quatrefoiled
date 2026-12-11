@@ -84,6 +84,7 @@ func run() -> void:
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	var ended_contest = game.contest
+	ui._list.accept_enabled = false   # as the lobby leaves it when nobody pauses during the round
 	button(JOY_BUTTON_A)
 	key(KEY_ENTER)
 	check(game.state == Main.ROUND_END and ui.mode() == "" and game.contest == ended_contest, "the end of a round stays in view, and A or Enter does not skip it")
