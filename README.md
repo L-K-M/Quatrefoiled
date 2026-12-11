@@ -41,7 +41,9 @@ Bots fill the remaining windows. Start with all four seats empty to watch a bot 
 
 Menus: arrows or D-pad, Enter or A to confirm, Esc or B to go back. In the
 lobby, Enter or Start begins the match. Esc, P or Start pauses a match. F11
-toggles fullscreen (windowed or fullscreen).
+toggles fullscreen (windowed or fullscreen). On a Mac, Command-comma
+(Settings… in the application menu) opens Settings; during a match it pauses
+first, and Back returns to the pause menu.
 
 Four people on one keyboard depends on the keyboard: many report only a few
 keys at once, so gamepads are the reliable way to play with four.
