@@ -118,7 +118,7 @@ func run() -> void:
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_A)
-	check(ui.mode() == "settings" and ui._list.items.size() == 12, "settings opens from the title with a gamepad")
+	check(ui.mode() == "settings" and ui._list.items.size() == 13, "settings opens from the title with a gamepad")
 	check(ui._settings_plate.visible, "the plate is visible in settings")
 	key(KEY_ENTER, false, true)
 	check(game.settings.window_mode == 2 and ui._list.option_value(ui._window_mode_row) == 2, "Command-Return turns fullscreen on")

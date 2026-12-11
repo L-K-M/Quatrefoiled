@@ -400,6 +400,7 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Screen shake", ["Off", "Gentle", "Full"], int(round(settings.shake * 2.0)))
 	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
 	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
+	_list.add_option("Rumble", ["Off", "On"], 1 if settings.rumble else 0)
 	_list.add_action("Back", func(): _go_back())
 	_hint.text = "Left or right adjusts   Esc or B goes back"
 
@@ -558,6 +559,7 @@ func _on_changed(index: int) -> void:
 		8: s.shake = _list.option_value(index) / 2.0
 		9: s.reduce_flash = _list.option_value(index) == 1
 		10: s.strong_marks = _list.option_value(index) == 1
+		11: s.rumble = _list.option_value(index) == 1
 	settings_changed.emit()
 	if index == 0:
 		# give the ear something to judge the new level by

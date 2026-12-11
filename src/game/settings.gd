@@ -21,6 +21,7 @@ var render_scale := 0           # an index into RENDER_SCALES
 var shake := 1.0
 var reduce_flash := false
 var strong_marks := false
+var rumble := true
 var bot_level := 1
 var target_index := 1
 
@@ -62,6 +63,7 @@ func load_file() -> bool:
 	shake = clampf(cfg.get_value("video", "shake", shake), 0.0, 1.0)
 	reduce_flash = cfg.get_value("access", "reduce_flash", reduce_flash)
 	strong_marks = cfg.get_value("access", "strong_marks", strong_marks)
+	rumble = cfg.get_value("access", "rumble", rumble)
 	bot_level = clampi(int(cfg.get_value("match", "bot_level", bot_level)), 0, 2)
 	target_index = clampi(int(cfg.get_value("match", "target_index", target_index)), 0, 2)
 	return true
@@ -80,6 +82,7 @@ func save() -> void:
 	cfg.set_value("video", "shake", shake)
 	cfg.set_value("access", "reduce_flash", reduce_flash)
 	cfg.set_value("access", "strong_marks", strong_marks)
+	cfg.set_value("access", "rumble", rumble)
 	cfg.set_value("match", "bot_level", bot_level)
 	cfg.set_value("match", "target_index", target_index)
 	cfg.save(PATH)

@@ -192,6 +192,7 @@ func _quit() -> void:
 	_quitting = true
 	set_process(false)
 	set_physics_process(false)
+	_stop_rumble()
 	sfx.stop_all()
 	# Start the drain interval on a fresh frame, even after a long startup frame.
 	await get_tree().process_frame
@@ -361,6 +362,32 @@ func _sync_fullscreen_setting() -> void:
 	settings.save()
 
 
+## A short shake on the pad in this seat, when there is one.
+func _rumble(seat: int, weak: float, strong: float, seconds: float) -> void:
+	if attract or not settings.rumble:
+		return
+	if seat < 0 or seat >= seats.size():
+		return
+	var d = seats[seat]
+	if d == null or d.kind != Devices.GAMEPAD:
+		return
+	Input.start_joy_vibration(d.id, weak, strong, seconds)
+
+
+## Shakes every gamepad seat, for events that belong to the whole hall.
+func _rumble_all(weak: float, strong: float, seconds: float) -> void:
+	for i in 4:
+		_rumble(i, weak, strong, seconds)
+
+
+## Stops any shake, so a pad does not buzz on after a pause or a quit.
+func _stop_rumble() -> void:
+	for i in 4:
+		var d = seats[i]
+		if d != null and d.kind == Devices.GAMEPAD:
+			Input.stop_joy_vibration(d.id)
+
+
 func _on_joy_changed(id: int, connected: bool) -> void:
 	if connected:
 		for d in devices:
@@ -490,6 +517,7 @@ func _set_paused(value: bool) -> void:
 	paused = value
 	_sync_visual_pause()
 	if paused:
+		_stop_rumble()
 		screens.show_pause(settings)
 	elif state == ROUND_END and _standings_delay > 0.0:
 		screens.hide_all()
@@ -703,6 +731,7 @@ func _sounds_of_play() -> void:
 			seen[2] = p.pieces
 			if p.pieces > 0:
 				sfx.play("drop" if seats[i].pad.hard else "set", i, -9.0)
+				_rumble(i, 0.08, 0.0, 0.03)
 
 
 func _on_event(e: Dictionary) -> void:
@@ -715,6 +744,7 @@ func _on_event(e: Dictionary) -> void:
 			if not quiet:
 				sfx.play("go")
 				screens.flash_center("GO", 0.8)
+			_rumble_all(0.15, 0.0, 0.1)
 		"spawn":
 			views[e.player].refresh()
 			views[e.player].snap_piece()
@@ -727,6 +757,8 @@ func _on_event(e: Dictionary) -> void:
 			views[e.player].refresh()
 			var rows: Array = e.rows
 			_last_clear[e.player] = rows
+			var hit: int = mini(rows.size(), 4)
+			_rumble(e.player, 0.15 + 0.08 * hit, 0.0, 0.06 + 0.04 * hit)
 			for y: int in rows:
 				if y < Defs.WELL_H:
 					fx.burst(views[e.player].row_position(y), 2.0, Palette.GLASS[e.color], 9)
@@ -763,6 +795,7 @@ func _on_event(e: Dictionary) -> void:
 			views[e.player].refresh()
 			views[e.player].jolt(e.rows)
 			stage.flare(0.12 * minf(e.rows, 6))
+			_rumble(e.player, minf(0.30 + 0.06 * e.rows, 0.8), minf(0.20 + 0.06 * e.rows, 0.9), minf(0.12 + 0.04 * e.rows, 0.6))
 			if e.from >= 0:
 				views[e.player].show_foiled(e.rows, e.from)
 				if bots[e.player] == null:
@@ -778,6 +811,7 @@ func _on_event(e: Dictionary) -> void:
 				view.refresh()
 				view.jolt(1)
 			stage.flare(0.3)
+			_rumble_all(0.2, 0.1, 0.18)
 			_shake += 0.2
 			if not hushed:
 				sfx.play("tide", -1, -4.0)
@@ -787,6 +821,7 @@ func _on_event(e: Dictionary) -> void:
 		"out":
 			for view in views:
 				view.refresh()
+			_rumble(e.player, 0.6, 1.0, 0.7)
 			views[e.player].set_out(e.rank)
 			if e.rank == 2 and not quiet:
 				var culprit: int = views[e.player].recent_foiled_by()
