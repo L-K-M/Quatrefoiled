@@ -29,6 +29,7 @@ const MIN_WINDOW := Vector2i(960, 540)
 const DESIGN_SIZE := Vector2i(1920, 1080)   # the window size the project asks for
 const BACKGROUND_FPS := 20         # frame rate while another app has the focus
 const POINTER_IDLE := 1.5          # seconds without mouse motion before play hides the pointer
+const FAST_FORWARD := 6            # ticks per tick while the bots' end game is sped up
 
 var settings: Settings
 var stage: Node3D
@@ -62,6 +63,7 @@ var _background := false
 var _focus_fps := 0
 var _pointer_idle := 0.0
 var _mode_settle: Timer
+var _fast_forward := false
 var _tide_shown := false
 var _result_heading := ""
 var _final_foiled := ""
@@ -590,8 +592,39 @@ func _physics_process(_delta: float) -> void:
 	if paused:
 		return
 	if state == PLAYING or state == TITLE or state == LOBBY:
-		for n in _speed:
+		_fast_forward = _fast_forward_ready() and _fast_forward_held()
+		for n in _speed * (FAST_FORWARD if _fast_forward else 1):
 			_step_round()
+
+
+## Once every human is out of the round, the bots' end game can be sped up
+## instead of watched at full length.
+func _fast_forward_ready() -> bool:
+	if state != PLAYING or paused or attract or round == null or round.state != Round.PLAYING:
+		return false
+	if screens.mode() != "":
+		return false
+	var alive := 0
+	for i in 4:
+		if round.players[i].alive:
+			if seats[i] != null:
+				return false
+			alive += 1
+	return alive >= 2
+
+
+## Enter, keypad Enter or A on any gamepad. Space is Keyboard A's drop key.
+func _fast_forward_held() -> bool:
+	if Input.is_physical_key_pressed(KEY_ENTER) or Input.is_physical_key_pressed(KEY_KP_ENTER):
+		return true
+	for d in devices:
+		if d.kind == Devices.GAMEPAD and Input.is_joy_button_pressed(d.id, JOY_BUTTON_A):
+			return true
+	return false
+
+
+func _update_fast_forward_hint() -> void:
+	screens.set_play_hint("Hold Enter or A to fast-forward" if _fast_forward_ready() else "")
 
 
 func _lobby_input() -> void:
@@ -654,6 +687,8 @@ func _sounds_of_play() -> void:
 
 func _on_event(e: Dictionary) -> void:
 	var quiet := attract
+	# fast-forward keeps only the shatter of a whole window audible
+	var hushed := quiet or _fast_forward
 	match e.type:
 		"go":
 			_count_shown = 4
@@ -666,7 +701,7 @@ func _on_event(e: Dictionary) -> void:
 		"swap":
 			views[e.player].refresh()
 			views[e.player].snap_piece()
-			if not quiet:
+			if not hushed:
 				sfx.play("swap", e.player, -8.0)
 		"clear":
 			views[e.player].refresh()
@@ -675,7 +710,7 @@ func _on_event(e: Dictionary) -> void:
 			for y: int in rows:
 				if y < Defs.WELL_H:
 					fx.burst(views[e.player].row_position(y), 2.0, Palette.GLASS[e.color], 9)
-			if not quiet:
+			if not hushed:
 				sfx.play("shatter%d" % mini(rows.size(), 4), e.player, -3.0, 1.0 + 0.06 * mini(round.players[e.player].combo - 1, 5))
 		"volley":
 			views[e.from].refresh()
@@ -691,7 +726,7 @@ func _on_event(e: Dictionary) -> void:
 				fx.volley(from, 2.0, to, color, s[1])
 			if e.cancelled > 0:
 				fx.deflect(views[e.from].tray_position(round.players[e.from].tray_rows()), color, e.cancelled)
-				if not quiet:
+				if not hushed:
 					sfx.play("deflect", e.from, -8.0)
 			if e.sent > 0:
 				var text := "+%d" % e.sent
@@ -702,7 +737,7 @@ func _on_event(e: Dictionary) -> void:
 					views[s[0]].show_target(color)
 				if e.sent >= 3:
 					stage.flare(0.25 * minf(e.sent, 8))
-				if not quiet:
+				if not hushed:
 					sfx.play("whoosh", e.from, -5.0)
 		"cullet":
 			views[e.player].refresh()
@@ -714,7 +749,7 @@ func _on_event(e: Dictionary) -> void:
 					_lean_seat = e.player
 					_lean = 1.0
 			_shake += 0.04 * e.rows
-			if not quiet:
+			if not hushed:
 				sfx.play("land", e.player, -4.0 + minf(e.rows, 6) * 0.5)
 				if e.from >= 0 and e.rows >= 2:
 					sfx.play("foiled", e.player, -9.0 + minf(e.rows, 6) * 0.9, 1.0 - 0.03 * minf(e.rows, 6))
@@ -724,11 +759,11 @@ func _on_event(e: Dictionary) -> void:
 				view.jolt(1)
 			stage.flare(0.3)
 			_shake += 0.2
-			if not quiet:
+			if not hushed:
 				sfx.play("tide", -1, -4.0)
-				if not _tide_shown:
-					_tide_shown = true
-					screens.flash_center("THE TIDE RISES", 1.6)
+			if not quiet and not _tide_shown:
+				_tide_shown = true
+				screens.flash_center("THE TIDE RISES", 1.6)
 		"out":
 			for view in views:
 				view.refresh()
@@ -766,6 +801,7 @@ func _process(delta: float) -> void:
 		return
 	_frame += 1
 	_update_pointer(delta)
+	_update_fast_forward_hint()
 	if not paused:
 		_shake = move_toward(_shake, 0.0, delta * 2.2)
 		_lean = move_toward(_lean, 0.0, delta * 1.1)
