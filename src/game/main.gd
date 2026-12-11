@@ -22,6 +22,8 @@ const ROUND_END := 3
 const MATCH_END := 4
 const BOT_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 const COUNT_TICKS := 60
+const RESUME_TICKS := 90           # a short count before play continues after a pause
+const COUNT_RESUME_STEP := 30
 
 var settings: Settings
 var stage: Node3D
@@ -46,6 +48,7 @@ var _attract_timer := 0.0
 var _last_clear := {}
 var _watch: Array = []
 var _count_shown := 0
+var _resume_ticks := 0
 var _tide_shown := false
 var _result_heading := ""
 var _rng := RandomNumberGenerator.new()
@@ -278,6 +281,7 @@ func _start_match() -> void:
 ## Starts a round. Behind the menus the hall keeps playing a bot round.
 func _start_round(p_attract: bool) -> void:
 	attract = p_attract
+	_resume_ticks = 0
 	_seed = _fixed_seed if _fixed_seed >= 0 else _rng.randi()
 	round = Round.new()
 	round.setup(_seed)
@@ -306,6 +310,8 @@ func _start_round(p_attract: bool) -> void:
 func _set_paused(value: bool) -> void:
 	if state == TITLE or state == LOBBY:
 		return
+	if paused and not value:
+		_hold_for_resume()
 	paused = value
 	if paused:
 		screens.show_pause(settings)
@@ -377,9 +383,30 @@ func _physics_process(_delta: float) -> void:
 			return
 	if paused:
 		return
+	if _resume_ticks > 0 and state == PLAYING:
+		_count_resume()
+		return
 	if state == PLAYING or state == TITLE or state == LOBBY:
 		for n in _speed:
 			_step_round()
+
+
+## Play continues after a short count, so that everyone has their hands back
+## on the controls, and a button still held from the menu (Space or A on
+## Resume, B to leave the menu) is not taken as a new press in the game:
+## every device starts again from what is held now.
+func _hold_for_resume() -> void:
+	for d in devices:
+		Devices.poll(d)
+	if state == PLAYING and round != null and round.state == Round.PLAYING:
+		_resume_ticks = RESUME_TICKS
+
+
+func _count_resume() -> void:
+	if _resume_ticks % COUNT_RESUME_STEP == 0:
+		sfx.play("count")
+		screens.flash_center(str(_resume_ticks / COUNT_RESUME_STEP), 0.45)
+	_resume_ticks -= 1
 
 
 func _lobby_input() -> void:

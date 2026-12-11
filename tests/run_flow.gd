@@ -4,6 +4,7 @@ extends SceneTree
 
 const Main = preload("res://src/game/main.gd")
 const Settings = preload("res://src/game/settings.gd")
+const Round = preload("res://src/core/round.gd")
 
 class MemorySettings extends Settings:
 	func save() -> void:
@@ -81,6 +82,32 @@ func run() -> void:
 	check(game.paused and ui.mode() == "pause", "escape pauses play")
 	button(JOY_BUTTON_B)
 	check(not game.paused and ui.mode() == "", "B resumes play")
+	# Resuming waits for a short count, and the Space that chose Resume is
+	# not taken as Keyboard A's drop.
+	game.round.state = Round.PLAYING
+	var seat0 = game.round.players[0]
+	var pieces_before: int = seat0.pieces
+	var tick_before: int = game.round.tick
+	key(KEY_ESCAPE)
+	var space := InputEventKey.new()
+	space.physical_keycode = KEY_SPACE
+	space.keycode = KEY_SPACE
+	space.pressed = true
+	Input.parse_input_event(space)        # held, as the devices see it
+	Input.flush_buffered_events()
+	if game.paused:
+		root.push_input(space.duplicate())   # and seen by the menu
+	check(not game.paused, "Space on Resume resumes play")
+	for i in Main.RESUME_TICKS - 1:
+		game._physics_process(1.0 / 60)
+	check(game.round.tick == tick_before, "play waits for the resume count")
+	for i in 3:
+		game._physics_process(1.0 / 60)
+	check(game.round.tick > tick_before and seat0.pieces == pieces_before, "the Space that resumed play does not drop the piece")
+	var release: InputEventKey = space.duplicate()
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
