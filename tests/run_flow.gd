@@ -48,6 +48,9 @@ func click_result_row(list: Control) -> void:
 	event.position = list.get_global_transform_with_canvas() * local
 	event.global_position = event.position
 	root.push_input(event, true)
+	var release := event.duplicate() as InputEventMouseButton
+	release.pressed = false
+	root.push_input(release, true)
 
 
 func run() -> void:
@@ -97,8 +100,10 @@ func run() -> void:
 	button(JOY_BUTTON_A)
 	check(game.state == Main.PLAYING, "A starts the next round")
 	game._on_round_over(ranks)
+	check(ui._list.items[4].label == "Show match winner", "the final round names the match winner action")
 	key(KEY_ENTER)
-	check(game.state == Main.MATCH_END, "Enter reveals the match winner")
+	check(game.state == Main.MATCH_END and ui._list.items[4].label == "Return to lobby",
+		"Enter reveals the match winner with an action to leave")
 	await process_frame
 	click_result_row(ui._list)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "clicking the result action returns to the lobby with seats preserved")
