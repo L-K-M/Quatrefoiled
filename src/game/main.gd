@@ -183,15 +183,30 @@ func _parse_args() -> void:
 			_debug_foiled = arg.substr(9)
 
 
-## A windowed game opens at 16:9, as large as the screen's free area allows.
 func _fit_window() -> void:
-	if settings.fullscreen or DisplayServer.window_get_size() != Vector2i(1920, 1080):
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_min_size(Vector2i(960, 540))
+	if settings.fullscreen:
 		return
 	var free := DisplayServer.screen_get_usable_rect()
-	var scale := minf(minf(free.size.x / 1920.0, free.size.y / 1080.0), 1.0) * 0.96
-	var want := Vector2i(int(1920.0 * scale), int(1080.0 * scale))
+	if free.size.x <= 0 or free.size.y <= 0:
+		return
+	var deco := DisplayServer.window_get_size_with_decorations() - DisplayServer.window_get_size()
+	var deco_x := maxi(deco.x, 0)
+	var deco_y := maxi(deco.y, 0)
+	var avail_w := maxf(float(free.size.x - deco_x), 320.0)
+	var avail_h := maxf(float(free.size.y - deco_y), 180.0)
+	var cur := DisplayServer.window_get_size()
+	var clamped_w := mini(1920, int(avail_w))
+	var clamped_h := mini(1080, int(avail_h))
+	if cur.x < clamped_w - 40 or cur.y < clamped_h - 40:
+		return
+	var scale := minf(minf(avail_w / 1920.0, avail_h / 1080.0), 1.0) * 0.96
+	var want := Vector2i(int(round(1920.0 * scale)), int(round(1080.0 * scale)))
 	DisplayServer.window_set_size(want)
-	DisplayServer.window_set_position(free.position + (free.size - want) / 2)
+	var total := want + Vector2i(deco_x, deco_y)
+	DisplayServer.window_set_position(free.position + (free.size - total) / 2)
 
 
 func _apply_settings() -> void:
