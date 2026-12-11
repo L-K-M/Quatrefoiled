@@ -441,6 +441,10 @@ func _process(delta: float) -> void:
 	_time += delta
 	_update_active(delta)
 	_update_danger(delta)
+	# the light the window throws onto the floor follows the falling piece;
+	# the image is only 80x80, so redrawing it per frame is cheap
+	if player.alive and player.well.has_piece:
+		_update_projector()
 	_update_flash()
 	_update_tray()
 	_lift = move_toward(_lift, 0.0, delta * 7.0)
