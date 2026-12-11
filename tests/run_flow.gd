@@ -76,6 +76,14 @@ func run() -> void:
 	game._on_joy_changed(23, false)
 	check(game.seats[0] == keyboard and game.bots[0] == null, "disconnect preserves the other human")
 	check(game.seats[1] == null and game.bots[1] != null, "a bot takes over the disconnected seat")
+	game.settings.render_scale = 3
+	game.settings.frame_rate = 1
+	game._apply_settings()
+	check(game.get_viewport().scaling_3d_scale == 0.5 and Engine.max_fps == 60, "the render scale and frame rate reach the viewport")
+	game.settings.render_scale = 0
+	game.settings.frame_rate = 0
+	game._apply_settings()
+	check(game.get_viewport().scaling_3d_scale == Settings.render_fraction(0) and Engine.max_fps == 0, "Auto and Match display put them back")
 	game._physics_process(1.0 / 60)
 	key(KEY_ESCAPE)
 	check(game.paused and ui.mode() == "pause", "escape pauses play")
