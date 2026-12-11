@@ -224,14 +224,18 @@ func _place_panel(mode: String) -> void:
 	match mode:
 		"title":
 			_set_panel(-440, -470, 440, 140)
-		"lobby", "settings":
-			_set_panel(-440, -470, 440, 350)
+		"lobby":
+			# the 5-line hint of a full four-seat lobby grows up from the bottom
+			_set_panel(-440, -470, 440, 300)
+		"settings":
+			_set_panel(-440, -470, 440, 360)
 		"pause":
 			_set_panel(-440, -470, 440, 180)
 		"help":
 			_set_panel(-520, -470, 520, 440)
 		"results":
-			_set_panel(-640, -470, 640, 200)
+			# "SAPPHIRE TAKES THE ROUND" is about 1590 px wide
+			_set_panel(-840, -470, 840, 200)
 		_:
 			_panel.visible = false
 
