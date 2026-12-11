@@ -4,6 +4,7 @@ extends Control
 
 const OptionList = preload("res://src/ui/option_list.gd")
 const Palette = preload("res://src/view/palette.gd")
+const Settings = preload("res://src/game/settings.gd")
 
 signal title_pressed
 signal play_pressed
@@ -35,7 +36,7 @@ var _seat_rows: Array[int] = []
 var _skill_row := 0
 var _target_row := 0
 var _start_row := 0
-var _fullscreen_row := 0
+var _window_mode_row := 0
 
 ## Four glass foils in the four seat colours, leaded together: the game's mark.
 class FoilMark extends Control:
@@ -278,7 +279,9 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Effects", steps, int(round(settings.effects * 10.0)))
 	_list.add_option("Music", steps, int(round(settings.music * 10.0)))
 	_list.add_option("Quality", ["Low", "Medium", "High", "Ultra"], settings.quality)
-	_fullscreen_row = _list.add_option("Fullscreen", ["Off", "On"], 1 if settings.fullscreen else 0)
+	_window_mode_row = _list.add_option("Window mode", Settings.WINDOW_MODES, settings.window_mode)
+	_list.add_option("Vsync", ["Off", "On"], 1 if settings.vsync else 0)
+	_list.add_option("FPS cap", Settings.FPS_NAMES, settings.fps_cap)
 	_list.add_option("Screen shake", ["Off", "Gentle", "Full"], int(round(settings.shake * 2.0)))
 	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
 	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
@@ -286,9 +289,9 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_hint.text = "Left and right change a setting   Enter, A, Esc or B to go back"
 
 
-func sync_fullscreen(enabled: bool) -> void:
+func sync_window_mode(mode: int) -> void:
 	if _mode == "settings":
-		_list.set_option(_fullscreen_row, int(enabled))
+		_list.set_option(_window_mode_row, mode)
 
 
 func show_pause(settings: RefCounted) -> void:
@@ -360,10 +363,12 @@ func _on_changed(index: int) -> void:
 		1: s.effects = _list.option_value(index) / 10.0
 		2: s.music = _list.option_value(index) / 10.0
 		3: s.quality = _list.option_value(index)
-		4: s.fullscreen = _list.option_value(index) == 1
-		5: s.shake = _list.option_value(index) / 2.0
-		6: s.reduce_flash = _list.option_value(index) == 1
-		7: s.strong_marks = _list.option_value(index) == 1
+		4: s.window_mode = _list.option_value(index)
+		5: s.vsync = _list.option_value(index) == 1
+		6: s.fps_cap = _list.option_value(index)
+		7: s.shake = _list.option_value(index) / 2.0
+		8: s.reduce_flash = _list.option_value(index) == 1
+		9: s.strong_marks = _list.option_value(index) == 1
 	settings_changed.emit()
 
 

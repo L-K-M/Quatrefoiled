@@ -185,7 +185,7 @@ func _parse_args() -> void:
 
 ## A windowed game opens at 16:9, as large as the screen's free area allows.
 func _fit_window() -> void:
-	if settings.fullscreen or DisplayServer.window_get_size() != Vector2i(1920, 1080):
+	if settings.window_mode != 0 or DisplayServer.window_get_size() != Vector2i(1920, 1080):
 		return
 	var free := DisplayServer.screen_get_usable_rect()
 	var scale := minf(minf(free.size.x / 1920.0, free.size.y / 1080.0), 1.0) * 0.96
@@ -196,9 +196,12 @@ func _fit_window() -> void:
 
 func _apply_settings() -> void:
 	sfx.set_volumes(settings.master, settings.effects, settings.music)
-	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.window_mode == 2 else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, settings.window_mode == 1)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = Settings.FPS_CAPS[settings.fps_cap]
 	stage.apply_quality(settings.quality)
 	for view in views:
 		view.apply_quality(settings.quality)
@@ -574,8 +577,8 @@ func _update_hud() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_F11:
-			settings.fullscreen = not settings.fullscreen
-			screens.sync_fullscreen(settings.fullscreen)
+			settings.window_mode = 0 if settings.window_mode == 2 else 2
+			screens.sync_window_mode(settings.window_mode)
 			_on_settings_changed()
 		elif event.physical_keycode == KEY_ESCAPE and (screens.mode() == "" or screens.mode() == "results") and state in [PLAYING, ROUND_END, MATCH_END]:
 			_set_paused(true)
