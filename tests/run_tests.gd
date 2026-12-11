@@ -22,6 +22,7 @@ func check(cond: bool, what: String) -> void:
 
 func _initialize() -> void:
 	test_shapes()
+	test_kick_tables_srs()
 	test_spawn_and_kicks()
 	test_rows_and_cullet()
 	test_fair_draws_and_opening_palettes()
@@ -105,6 +106,21 @@ func test_shapes() -> void:
 						reach += 1
 						frontier.append(n)
 			check(reach == 4, "%s rot %d is connected" % [Defs.SHAPE_NAMES[s], rot])
+
+
+## The kick tables must match SRS as published on tetris.wiki (positive y
+## up, rotation 1 clockwise on screen); the game applies them with py up.
+func test_kick_tables_srs() -> void:
+	check(Defs.KICKS[0][0 * 4 + 1] == [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, -2), Vector2i(-1, -2)], "JLSTZ 0->1 matches SRS")
+	check(Defs.KICKS[0][0 * 4 + 3] == [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, -2), Vector2i(1, -2)], "JLSTZ 0->3 matches SRS")
+	check(Defs.KICKS[0][3 * 4 + 0] == [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, 2), Vector2i(-1, 2)], "JLSTZ 3->0 matches SRS")
+	check(Defs.KICKS[1][0 * 4 + 1] == [Vector2i(0, 0), Vector2i(-2, 0), Vector2i(1, 0), Vector2i(-2, -1), Vector2i(1, 2)], "I 0->1 matches SRS")
+	check(Defs.KICKS[1][1 * 4 + 0] == [Vector2i(0, 0), Vector2i(2, 0), Vector2i(-1, 0), Vector2i(2, 1), Vector2i(-1, -2)], "I 1->0 matches SRS")
+	var o_ok := true
+	for row: Array in Defs.KICKS[2]:
+		for k: Vector2i in row:
+			o_ok = o_ok and k == Vector2i(0, 0)
+	check(o_ok, "the O piece never kicks")
 
 
 func test_spawn_and_kicks() -> void:
