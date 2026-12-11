@@ -153,14 +153,36 @@ func run() -> void:
 	for i in 6:
 		view._process(0.1)
 	check(absf(view.position.y - view._base_position.y) < 0.0005, "a jolt settles as fast at 10 fps")
-	# Many kicks before a frame (fast-forward, --skip) dip no deeper than one.
+	# Kicks close together add up, but never dip deeper than the strongest
+	# single kick from rest: not when many land before a frame (fast-forward,
+	# --skip), nor when one lands near the bottom of a dip.
+	var floor_depth: float = view._jolt_floor
+	view.jolt(1)
+	var small := 0.0
+	for i in 36:
+		view._process(1.0 / 60.0)
+		small = maxf(small, view._base_position.y - view.position.y)
+	view.jolt(1)
+	view._process(1.0 / 60.0)
+	view.jolt(1)
+	var twice := 0.0
+	for i in 36:
+		view._process(1.0 / 60.0)
+		twice = maxf(twice, view._base_position.y - view.position.y)
+	check(twice > small * 1.5, "two kicks a frame apart dip deeper than one (%.3f m, %.3f m)" % [twice, small])
 	for i in 20:
 		view.jolt(6)
 	var pile := 0.0
 	for i in 36:
 		view._process(1.0 / 60.0)
 		pile = maxf(pile, view._base_position.y - view.position.y)
-	check(pile < 0.03, "kicks piling up between frames stay bounded (%.3f m)" % pile)
+	view.jolt(8)
+	for i in 36:
+		view._process(1.0 / 60.0)
+		pile = maxf(pile, view._base_position.y - view.position.y)
+		if i == 1 or i == 3:
+			view.jolt(8)
+	check(floor_depth > 0.02 and pile <= floor_depth + 0.0001, "kicks piling up dip no deeper than the strongest one (%.4f m, at most %.4f m)" % [pile, floor_depth])
 	# A change of the setting shows at once on a jolt in progress.
 	view.jolt(4)
 	view._process(1.0 / 60.0)
