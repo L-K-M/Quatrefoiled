@@ -16,6 +16,7 @@ signal restart_pressed
 signal leave_pressed
 signal settings_changed
 signal confirm_pressed
+signal moved
 
 var _dim: ColorRect
 var _panel: Panel
