@@ -260,7 +260,9 @@ func _lobby_hint() -> String:
 	var lines: Array[String] = []
 	for d in seats:
 		if d != null:
-			lines.append("%s:  %s" % [d.title, d.help])
+			# read the keyboard's labels now: the input source may have changed
+			var help: String = Devices.layout_help(d.keys) if d.kind == Devices.KEYBOARD else d.help
+			lines.append("%s:  %s" % [d.title, help])
 	lines.append("Enter or Start begins the match   ·   Esc or B goes back")
 	return "\n".join(lines)
 

@@ -73,7 +73,7 @@ static func key_label(code: int) -> String:
 	if DisplayServer.get_name() != "headless":
 		var keycode := DisplayServer.keyboard_get_label_from_physical(code_key)
 		if keycode != KEY_NONE and keycode != KEY_UNKNOWN:
-			if keycode >= KEY_SPACE and keycode <= KEY_ASCIITILDE:
+			if keycode > KEY_SPACE and keycode <= KEY_ASCIITILDE:
 				return String.chr(keycode).to_upper()
 			var label := OS.get_keycode_string(keycode)
 			if label != "" and label != "None":
