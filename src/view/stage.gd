@@ -156,18 +156,21 @@ func _build_room() -> void:
 		var x0 := edges[i * 2]
 		var x1 := edges[i * 2 + 1]
 		kit.box(Vector3(x0, Layout.SILL, z0), Vector3(x1 - x0, Layout.SPRING - Layout.SILL, Layout.WALL_DEPTH))
-	# the wall above, with the pointed arch of each window cut out
+	# the wall above, with the pointed arch of each window cut out; the outer
+	# bays run on to the side walls, like the piers below them
 	var arch := Layout.arch_points()
 	for i in 4:
 		var cx := Layout.window_x(i)
 		var half := Layout.PITCH * 0.5
+		var left := -hw if i == 0 else cx - half
+		var right := hw if i == 3 else cx + half
 		var poly := PackedVector2Array()
-		poly.append(Vector2(cx - half, Layout.SPRING))
+		poly.append(Vector2(left, Layout.SPRING))
 		for p in arch:
 			poly.append(Vector2(cx + p.x, Layout.SPRING + p.y))
-		poly.append(Vector2(cx + half, Layout.SPRING))
-		poly.append(Vector2(cx + half, Layout.HALL_TOP))
-		poly.append(Vector2(cx - half, Layout.HALL_TOP))
+		poly.append(Vector2(right, Layout.SPRING))
+		poly.append(Vector2(right, Layout.HALL_TOP))
+		poly.append(Vector2(left, Layout.HALL_TOP))
 		kit.extrude(poly, z0, Layout.WALL_Z)
 	# ceiling, side walls, back wall
 	kit.box(Vector3(-hw, Layout.HALL_TOP, z0), Vector3(hw * 2.0, 0.4, depth))
