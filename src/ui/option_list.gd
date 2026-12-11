@@ -152,7 +152,7 @@ func _activate() -> void:
 		_change(1)
 	elif item.confirm_label != "":
 		if _confirm_row == focus:
-			_disarm()
+			_cancel_confirm()
 			if item.action.is_valid():
 				activated.emit(focus)
 				item.action.call()
