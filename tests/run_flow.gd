@@ -108,6 +108,12 @@ func run() -> void:
 	check(game.seats[0] == keyboard and game.bots[0] == null, "disconnect preserves the other human")
 	check(game.seats[1] == null and game.bots[1] != null, "a bot takes over the disconnected seat")
 	game._physics_process(1.0 / 60)
+	var fps_before := Engine.max_fps
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(game.paused and ui.mode() == "pause" and Engine.max_fps == Main.BACKGROUND_FPS, "switching to another app pauses the match and slows drawing")
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(game.paused and Engine.max_fps == fps_before, "coming back restores the frame rate and leaves the match paused")
+	button(JOY_BUTTON_B)
 	key(KEY_ESCAPE)
 	check(game.paused and ui.mode() == "pause", "escape pauses play")
 	check(game.fx.paused and game.views[0].paused, "pausing freezes shard and window visual timers")

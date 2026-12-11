@@ -26,6 +26,8 @@ const STANDINGS_DELAY := 2.0       # seconds the end of a round stays in view be
 const CHOOSE_HINT := "Arrows choose   ·   Enter or A confirms"
 const MIN_WINDOW := Vector2i(960, 540)
 const DESIGN_SIZE := Vector2i(1920, 1080)   # the window size the project asks for
+const BACKGROUND_FPS := 20         # frame rate while another app has the focus
+const POINTER_IDLE := 1.5          # seconds without mouse motion before play hides the pointer
 
 var settings: Settings
 var stage: Node3D
@@ -55,6 +57,9 @@ var _attract_timer := 0.0
 var _last_clear := {}
 var _watch: Array = []
 var _count_shown := 0
+var _background := false
+var _focus_fps := 0
+var _pointer_idle := 0.0
 var _tide_shown := false
 var _result_heading := ""
 var _final_foiled := ""
@@ -698,6 +703,7 @@ func _process(delta: float) -> void:
 	if round == null:
 		return
 	_frame += 1
+	_update_pointer(delta)
 	if not paused:
 		_shake = move_toward(_shake, 0.0, delta * 2.2)
 		_lean = move_toward(_lean, 0.0, delta * 1.1)
@@ -777,6 +783,36 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_ESCAPE and (screens.mode() == "" or screens.mode() == "results") and state in [PLAYING, ROUND_END, MATCH_END]:
 			_set_paused(true)
 			get_viewport().set_input_as_handled()
+
+
+## Switching to another app pauses a match, so nobody loses their window
+## while they are away, and the hall is drawn at a low frame rate until the
+## game has the focus again. The match stays paused until a player resumes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not _background:
+		_background = true
+		_focus_fps = Engine.max_fps
+		Engine.max_fps = BACKGROUND_FPS
+		if not paused and not _quitting and (state == PLAYING or state == ROUND_END):
+			_set_paused(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _background:
+		_background = false
+		Engine.max_fps = _focus_fps
+
+
+## The pointer is hidden over the hall while a round is played and the mouse
+## rests; any motion brings it back, and menus always show it.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_pointer_idle = 0.0
+
+
+func _update_pointer(delta: float) -> void:
+	_pointer_idle += delta
+	var resting: bool = _pointer_idle > POINTER_IDLE and not paused and state == PLAYING and screens.mode() == ""
+	var mode := Input.MOUSE_MODE_HIDDEN if resting else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != mode:
+		Input.mouse_mode = mode
 
 
 # ---- development ----------------------------------------------------------
