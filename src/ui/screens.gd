@@ -14,6 +14,7 @@ signal restart_pressed
 signal leave_pressed
 signal settings_changed
 signal confirm_pressed
+signal moved
 
 var _dim: ColorRect
 var _heading: Label
@@ -123,6 +124,7 @@ func _ready() -> void:
 	_list.row_height = 50.0
 	_place(_list, Control.PRESET_CENTER, -330, -170, 330, 430)
 	_list.changed.connect(_on_changed)
+	_list.moved.connect(func(): moved.emit())
 
 	_hint = _label(_text, 27, Color(0.90, 0.87, 0.80))
 	_place(_hint, Control.PRESET_CENTER_BOTTOM, -800, -100, 800, -28)

@@ -103,6 +103,7 @@ func _ready() -> void:
 	screens.leave_pressed.connect(_enter_lobby)
 	screens.settings_changed.connect(_on_settings_changed)
 	screens.confirm_pressed.connect(_after_results)
+	screens.moved.connect(func(): sfx.play("ui_move", -1, -8.0))
 	for i in 4:
 		var view := WindowView.new()
 		add_child(view)
