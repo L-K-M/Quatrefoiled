@@ -509,10 +509,13 @@ func _on_event(e: Dictionary) -> void:
 			for view in views:
 				view.refresh()
 			views[e.player].set_out(e.rank)
-			var culprit: int = views[e.player].hold_foiled()
-			if e.rank == 2 and culprit >= 0 and not quiet:
-				_final_foiled = "%s finished 2nd · Foiled by %s" % [
-					Palette.SEAT_NAMES[e.player], Palette.SEAT_NAMES[culprit]]
+			if e.rank == 2 and not quiet:
+				var culprit: int = views[e.player].recent_foiled_by()
+				if culprit >= 0:
+					_final_foiled = "%s finished 2nd · Foiled by %s" % [
+						Palette.SEAT_NAMES[e.player], Palette.SEAT_NAMES[culprit]]
+			else:
+				views[e.player].hold_foiled()
 			var colors: Array = []
 			var w = round.players[e.player].well
 			for i in Defs.WELL_W * Defs.WELL_H:

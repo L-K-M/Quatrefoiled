@@ -222,13 +222,17 @@ func show_foiled(rows: int, from_seat: int) -> void:
 ## The window went down just after a rival's cullet landed: keep that on
 ## screen, large, above the placing. A window that topped out on its own
 ## has nobody to blame and shows nothing.
-func hold_foiled() -> int:
-	if _foiled_from < 0 or _foiled_since > 2.5:
-		return -1
-	show_foiled(4, _foiled_from)
+func hold_foiled() -> void:
+	var culprit := recent_foiled_by()
+	if culprit < 0:
+		return
+	show_foiled(4, culprit)
 	_foiled_span = 2.8
 	_foiled_time = _foiled_span
-	return _foiled_from
+
+
+func recent_foiled_by() -> int:
+	return _foiled_from if _foiled_since <= 2.5 else -1
 
 
 func clear_foiled() -> void:
