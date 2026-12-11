@@ -29,6 +29,7 @@ var tray: MultiMesh
 var projector: SpotLight3D
 var name_label: Label3D
 var score_label: Label3D
+var tray_label: Label3D
 var status_label: Label3D
 var foiled_label: Label3D
 var foiled_by_label: Label3D
@@ -145,6 +146,13 @@ func _build_labels() -> void:
 	score_label = _label(font, 76, Color(1.0, 0.90, 0.62))
 	score_label.position = Vector3(1.0 + 0.5, plaque_y, plaque_z)
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tray_label = _label(font, 96, Color(0.95, 0.92, 0.85))
+	# In front of the iron channel (which spans world z 0.0..0.05), or it hides in it.
+	tray_label.position = Vector3(1.0 + Layout.GAUGE_DX, Defs.WELL_H * Layout.CELL + 0.28, 0.10 - Layout.GLASS_Z)
+	tray_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tray_label.outline_size = 16
+	tray_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
+	tray_label.visible = false
 	status_label = _label(font, 80, Color(1.0, 0.86, 0.72))
 	status_label.position = Vector3(1.0, 2.2, 0.2)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -457,21 +465,37 @@ func _update_tray() -> void:
 		return
 	_tray_key = key
 	var n := 0
+	var total := 0
+	var most_from := -1
+	var most_rows := 0
 	var step := Defs.WELL_H * Layout.CELL / MAX_TRAY
 	for b: Dictionary in player.tray:
+		total += b.rows
+		if b.rows > most_rows:
+			most_rows = b.rows
+			most_from = b.from
 		var tint := Palette.seat_color(b.from) if b.from >= 0 else Color(0.6, 0.62, 0.66)
 		var ready := 1.0 if b.ready <= now else 0.0
 		for k in int(b.rows):
 			if n >= MAX_TRAY:
 				break
-			var basis := Basis().scaled(Vector3(Layout.GAUGE_W, step * 0.62, 1.0))
-			var origin := Vector3(1.0 + Layout.GAUGE_DX - Layout.GAUGE_W * 0.5, n * step + step * 0.19, 0.075 - Layout.GLASS_Z)
+			var basis := Basis().scaled(Vector3(Layout.GAUGE_W, step * 0.8, 1.0))
+			var origin := Vector3(1.0 + Layout.GAUGE_DX - Layout.GAUGE_W * 0.5, n * step + step * 0.1, 0.075 - Layout.GLASS_Z)
 			tray.set_instance_transform(n, Transform3D(basis, origin))
 			tray.set_instance_color(n, tint)
 			tray.set_instance_custom_data(n, Color(ready, 0, 0, 0))
 			n += 1
 	for i in range(n, MAX_TRAY):
 		tray.set_instance_transform(i, HIDDEN)
+	if total > 0 and player.alive:
+		tray_label.text = str(total)
+		tray_label.modulate = Palette.seat_color(most_from) if most_from >= 0 else Color(0.80, 0.82, 0.86)
+		var lp := tray_label.position
+		lp.y = n * step + 0.18
+		tray_label.position = lp
+		tray_label.visible = true
+	else:
+		tray_label.visible = false
 
 
 ## Cullet has landed: the stack rises into place and the window jolts.
