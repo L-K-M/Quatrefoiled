@@ -126,6 +126,7 @@ func run() -> void:
 	button(JOY_BUTTON_A)
 	key(KEY_SPACE)
 	check(game.state == Main.MATCH_END and ui.mode() == "results", "a double press brings up the match winner and stays there")
+	check(ui._list.items.size() == 6, "the match result offers rematch and back to lobby")
 	await wall_clock(650)
 	var sent_before: Array[int] = game.contest.sent.duplicate()
 	var broken_before: Array[int] = game.contest.broken.duplicate()
@@ -137,8 +138,9 @@ func run() -> void:
 	game.contest.broken = broken_before
 	game._show_standings("")
 	await wall_clock(650)
+	button(JOY_BUTTON_DPAD_DOWN)
 	button(JOY_BUTTON_A)
-	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
+	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "back to lobby returns with seats preserved")
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()

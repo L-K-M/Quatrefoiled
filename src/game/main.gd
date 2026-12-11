@@ -23,6 +23,7 @@ const MATCH_END := 4
 const BOT_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 const COUNT_TICKS := 60
 const STANDINGS_DELAY := 2.0       # seconds the end of a round stays in view before the standings
+const CHOOSE_HINT := "Arrows choose   ·   Enter or A confirms"
 
 var settings: Settings
 var stage: Node3D
@@ -316,7 +317,7 @@ func _set_paused(value: bool) -> void:
 	elif state == ROUND_END and _standings_delay > 0.0:
 		screens.hide_all()
 	elif state == ROUND_END or state == MATCH_END:
-		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "", false)
+		_show_standings(CHOOSE_HINT if state == MATCH_END else "", false)
 	else:
 		screens.hide_all()
 
@@ -366,7 +367,13 @@ func _show_standings(hint: String, fresh := true) -> void:
 			var rows_word := "row" if award[2] == 1 else "rows"
 			var amount: String = ["%d " + rows_word, "%d " + rows_word + " broken", "%d in a row"][["Most cullet sent", "Best defence", "Longest chain"].find(award[0])] % award[2]
 			honours.append("%s   ·   %s, %s" % [award[0], Palette.SEAT_NAMES[award[1]], amount])
-	screens.show_results(_result_heading, contest.target, rows, hint, honours, fresh)
+	var actions: Array = []
+	if state == MATCH_END:
+		actions = [
+			{"label": "Rematch", "action": func(): _start_match()},
+			{"label": "Back to lobby", "action": func(): _enter_lobby()},
+		]
+	screens.show_results(_result_heading, contest.target, rows, hint, honours, fresh, actions)
 	if state == ROUND_END and _final_foiled != "":
 		screens.add_results_detail(_final_foiled)
 
@@ -378,7 +385,7 @@ func _after_results() -> void:
 			var champion: int = contest.champion()
 			sfx.play("win", champion, 0.0)
 			_result_heading = "%s WINS THE MATCH" % Palette.SEAT_NAMES[champion].to_upper()
-			_show_standings("Enter or A returns to the lobby")
+			_show_standings(CHOOSE_HINT)
 		else:
 			state = PLAYING
 			_start_round(false)

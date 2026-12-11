@@ -31,6 +31,7 @@ var _mode := ""
 # that, so a player still pressing drop (Space) or turn (A) as a round ends
 # does not skip the standings, or the champion.
 var _results_since := 0
+var _results_actions := false
 const RESULTS_GRACE_MS := 600
 var _return_to := ""
 var _settings: RefCounted
@@ -313,6 +314,7 @@ func show_pause(settings: RefCounted) -> void:
 	_heading.text = "PAUSED"
 	_sub.text = ""
 	_list.add_action("Resume", func(): resume_pressed.emit())
+	_list.add_action("How to play", func(): show_help("pause"))
 	_list.add_action("Restart match", func(): restart_pressed.emit())
 	_list.add_action("Settings", func(): show_settings(_settings, "pause"))
 	_list.add_action("Leave match", func(): leave_pressed.emit())
@@ -322,11 +324,12 @@ func show_pause(settings: RefCounted) -> void:
 ## rows: [label, value] or [label, value, detail]. honours are lines shown
 ## on the floor of the hall, under the windows. `fresh` is false when the
 ## same standings come back (after a pause): the confirm grace is then not
-## started again.
-func show_results(heading: String, target: int, rows: Array, hint: String, honours: Array = [], fresh := true) -> void:
+## started again. `actions` is an optional list of {label, action} for a
+## results screen the player chooses from; with none, the screen is read-only
+## and confirms on the confirm button.
+func show_results(heading: String, target: int, rows: Array, hint: String, honours: Array = [], fresh := true, actions: Array = []) -> void:
 	_open("results", 0.55)
-	_honours.text = "
-".join(honours)
+	_honours.text = "\n".join(honours)
 	_honours.visible = not honours.is_empty()
 	_list.offset_left = -440.0      # room for each glazier's figures
 	_list.offset_right = 440.0
@@ -339,6 +342,17 @@ func show_results(heading: String, target: int, rows: Array, hint: String, honou
 			_list.add_detail_text(row[0], row[1], row[2])
 		else:
 			_list.add_text(row[0], row[1])
+	# With no actions the screen is read-only and confirms on the confirm
+	# button; with actions the list takes the confirm button instead.
+	_results_actions = not actions.is_empty()
+	if _results_actions:
+		_list.set_process_unhandled_input(true)
+		for a: Dictionary in actions:
+			_list.add_action(a.label, a.action)
+		_list.focus = rows.size()
+		# A held or double-pressed confirm must not pick an action at once.
+		_list.accept_enabled = false
+		get_tree().create_timer(RESULTS_GRACE_MS / 1000.0).timeout.connect(func(): _list.accept_enabled = true)
 	_hint.text = hint
 
 
@@ -425,7 +439,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			start_pressed.emit()
 			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_accept") and _mode == "results":
+	elif event.is_action_pressed("ui_accept") and _mode == "results" and not _results_actions:
 		get_viewport().set_input_as_handled()
 		if Time.get_ticks_msec() - _results_since >= RESULTS_GRACE_MS:
 			confirm_pressed.emit()
