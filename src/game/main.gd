@@ -209,20 +209,24 @@ func _fit_window() -> void:
 	if zoomed:
 		# Leaving the zoomed state is animated by the system and would undo a
 		# size set before it ends, so wait until the window has kept one size
-		# for a moment, whatever the frame rate, and give up after a second.
+		# for a moment, whatever the frame rate. A window still changing after
+		# a second (an unusual animation, or someone dragging it) is left as
+		# it is rather than fought over.
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		var start := Time.get_ticks_msec()
 		var still_since := start
 		var last := DisplayServer.window_get_size()
+		var settled := false
 		while Time.get_ticks_msec() - start < 1000:
 			await get_tree().process_frame
 			var now := DisplayServer.window_get_size()
 			if now != last or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 				still_since = Time.get_ticks_msec()
 			elif Time.get_ticks_msec() - still_since >= 150:
+				settled = true
 				break
 			last = now
-		if _quitting or settings.fullscreen or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		if not settled or _quitting or settings.fullscreen or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 			return
 	# The free area has to hold the title bar and borders too. The position
 	# set is that of the content, which sits inset from the window's corner.
