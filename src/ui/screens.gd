@@ -35,6 +35,7 @@ var _mode := ""
 var _results_since := 0
 var _results_actions := false
 const RESULTS_GRACE_MS := 600
+var _return_focus := 0
 var _return_to := ""
 var _settings: RefCounted
 var _display: Font
@@ -281,6 +282,7 @@ func refresh_lobby(ready_hint: String) -> void:
 
 func show_help(return_to: String) -> void:
 	_return_to = return_to
+	_return_focus = _list.focus
 	_open("help", 0.72)
 	_heading.visible = false
 	_sub.visible = false
@@ -295,6 +297,7 @@ func show_help(return_to: String) -> void:
 func show_settings(settings: RefCounted, return_to: String) -> void:
 	_settings = settings
 	_return_to = return_to
+	_return_focus = _list.focus
 	_open("settings", 0.72)
 	_heading.text = "SETTINGS"
 	_sub.text = ""
@@ -315,7 +318,7 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
 	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
 	_list.add_action("Back", func(): _go_back())
-	_hint.text = "Left and right change a setting   Esc or B goes back"
+	_hint.text = "Left or right adjusts   Esc or B goes back"
 
 
 ## What Auto resolves to on the screen the window is on now.
@@ -418,6 +421,7 @@ func _go_back() -> void:
 		show_lobby(_settings, _seats, _hint.text)
 	else:
 		show_title(_settings)
+	_list.focus = _return_focus
 
 
 func _on_changed(index: int) -> void:
