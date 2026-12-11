@@ -14,6 +14,7 @@ uniform float active_boost = 0.0;
 uniform float clip_above = 1000.0;
 uniform float pattern_strength = 0.4;
 uniform float flash_gain = 1.0;
+uniform float danger_gain = 0.0;
 uniform float jitter = 0.08;
 uniform float came_width = 0.05;
 uniform float seam_width = 0.013;
@@ -162,6 +163,8 @@ void fragment() {
 		lit += (tint + vec3(0.15)) * glint * backlight * 0.5;
 	}
 	lit *= 1.0 + active_boost;
+	// a window close to shattering glows hot at its edges
+	lit += vec3(1.0, 0.10, 0.06) * danger_gain * (1.0 - came);
 	lit += vec3(1.0, 0.96, 0.9) * flash * 9.0 * flash_gain + vec3(1.0) * bevel * bevel * 0.3 * active_boost;
 
 	vec3 n_came = normalize((VIEW_MATRIX * vec4(normalize(vec3(pdir * 1.3, 0.6)), 0.0)).xyz);
