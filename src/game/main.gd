@@ -200,19 +200,26 @@ func _fit_window() -> void:
 	if free.size.x <= 0 or free.size.y <= 0:
 		return
 	var size := DisplayServer.window_get_size()
-	var zoomed := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED
+	# Zoomed by the system only when 1920x1080 had no room; a window zoomed
+	# on a screen that has room was asked for (--maximized) and is kept.
+	var zoomed := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED and _no_room(free)
 	if size != DESIGN_SIZE and not zoomed and not _squeezed(free):
 		get_window().min_size = MIN_WINDOW.min(size)
 		return
 	if zoomed:
 		# Leaving the zoomed state is animated by the system and would undo a
-		# size set now, so wait until the window has settled.
+		# size set before it ends, so wait until the window has kept one size
+		# for a moment, whatever the frame rate, and give up after a second.
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		var last := Vector2i.ZERO
-		for i in 30:
+		var start := Time.get_ticks_msec()
+		var still_since := start
+		var last := DisplayServer.window_get_size()
+		while Time.get_ticks_msec() - start < 1000:
 			await get_tree().process_frame
 			var now := DisplayServer.window_get_size()
-			if now == last and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+			if now != last or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+				still_since = Time.get_ticks_msec()
+			elif Time.get_ticks_msec() - still_since >= 150:
 				break
 			last = now
 		if _quitting or settings.fullscreen or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
@@ -231,18 +238,28 @@ func _fit_window() -> void:
 
 ## The system shrank the 1920x1080 window to fit the free area: on every
 ## axis where that size (with the title bar and borders) does not fit, the
-## window's frame now fills the free area. A size chosen with --resolution
-## that fits is never mistaken for that.
+## window's frame now fills the free area, and on the others the window kept
+## the size asked for. A size chosen with --resolution that fits is never
+## mistaken for that.
 func _squeezed(free: Rect2i) -> bool:
+	var size := DisplayServer.window_get_size()
 	var outer := DisplayServer.window_get_size_with_decorations()
-	var asked := DESIGN_SIZE + outer - DisplayServer.window_get_size()
+	var asked := DESIGN_SIZE + outer - size
 	var overflows := false
 	for axis in 2:
 		if asked[axis] > free.size[axis]:
 			overflows = true
 			if outer[axis] < free.size[axis] - 2:
 				return false
+		elif absi(size[axis] - DESIGN_SIZE[axis]) > 2:
+			return false
 	return overflows
+
+
+## 1920x1080, with the title bar and borders, does not fit the free area.
+func _no_room(free: Rect2i) -> bool:
+	var asked := DESIGN_SIZE + DisplayServer.window_get_size_with_decorations() - DisplayServer.window_get_size()
+	return asked.x > free.size.x or asked.y > free.size.y
 
 
 func _apply_settings() -> void:
