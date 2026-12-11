@@ -168,8 +168,17 @@ func remove_rows(rows: Array[int]) -> void:
 
 ## Pushes the window up by n rows of cullet, each with one gap at holes[i].
 ## Every cullet pane gets its own id so that it is drawn as a separate shard.
-func insert_cullet(n: int, holes: PackedInt32Array, first_pid: int) -> void:
+func insert_cullet(n: int, holes: PackedInt32Array, first_pid: int) -> bool:
 	n = mini(n, Defs.ROWS)
+	var overflowed := false
+	for y in range(Defs.ROWS - n, Defs.ROWS):
+		var base := y * Defs.WELL_W
+		for x in Defs.WELL_W:
+			if cells[base + x] != Defs.EMPTY:
+				overflowed = true
+				break
+		if overflowed:
+			break
 	for y in range(Defs.ROWS - 1, n - 1, -1):
 		var to := y * Defs.WELL_W
 		var from := (y - n) * Defs.WELL_W
@@ -182,6 +191,7 @@ func insert_cullet(n: int, holes: PackedInt32Array, first_pid: int) -> void:
 		for x in Defs.WELL_W:
 			cells[base + x] = Defs.EMPTY if x == hole else Defs.CULLET
 			pids[base + x] = first_pid + i * Defs.WELL_W + x
+	return overflowed
 
 
 ## Number of rows the stack reaches above the bottom.

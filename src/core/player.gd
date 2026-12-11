@@ -144,6 +144,7 @@ func step(pad: Pad) -> void:
 		return
 	ticks_alive += 1
 	if clear_timer > 0:
+		_charge_das(pad)
 		clear_timer -= 1
 		if clear_timer == 0:
 			_finish_clear()
@@ -151,12 +152,17 @@ func step(pad: Pad) -> void:
 	if not well.has_piece:
 		return
 	_move_horizontal(pad)
-	if pad.rot_cw and well.try_rotate(1):
-		_touch()
-	if pad.rot_ccw and well.try_rotate(-1):
-		_touch()
+	if pad.rot_cw:
+		var was_grounded := well.grounded()
+		if well.try_rotate(1):
+			_touch(was_grounded)
+	if pad.rot_ccw:
+		var was_grounded := well.grounded()
+		if well.try_rotate(-1):
+			_touch(was_grounded)
 	if pad.swap:
-		_swap()
+		if _swap():
+			return
 	if pad.hard:
 		well.try_move(0, -well.drop_distance())
 		_lock()
@@ -179,24 +185,44 @@ func step(pad: Pad) -> void:
 			lock_resets = 0
 
 
-func _move_horizontal(pad: Pad) -> void:
-	var dir := 0
+func _input_dir(pad: Pad) -> int:
 	if pad.left and pad.right:
-		dir = last_dir
-	elif pad.left:
-		dir = -1
+		return last_dir
+	if pad.left:
 		last_dir = -1
-	elif pad.right:
-		dir = 1
+		return -1
+	if pad.right:
 		last_dir = 1
+		return 1
+	return 0
+
+
+func _charge_das(pad: Pad) -> void:
+	var dir := _input_dir(pad)
 	if dir == 0:
 		das_dir = 0
 		return
 	if dir != das_dir:
 		das_dir = dir
 		das_timer = Defs.DAS_TICKS
+		return
+	if das_timer > 0:
+		das_timer -= 1
+		if das_timer == 0:
+			arr_timer = 0
+
+
+func _move_horizontal(pad: Pad) -> void:
+	var dir := _input_dir(pad)
+	if dir == 0:
+		das_dir = 0
+		return
+	if dir != das_dir:
+		das_dir = dir
+		das_timer = Defs.DAS_TICKS
+		var was_grounded := well.grounded()
 		if well.try_move(dir, 0):
-			_touch()
+			_touch(was_grounded)
 		return
 	if das_timer > 0:
 		das_timer -= 1
@@ -207,21 +233,18 @@ func _move_horizontal(pad: Pad) -> void:
 		if arr_timer > 0:
 			return
 	arr_timer = Defs.ARR_TICKS
+	var was_grounded := well.grounded()
 	if well.try_move(dir, 0):
-		_touch()
+		_touch(was_grounded)
 
 
-## A move or turn that keeps a grounded piece alive a little longer, up to
-## LOCK_RESET_MAX times per lowest row reached.
-func _touch() -> void:
-	if well.grounded() and lock_resets < Defs.LOCK_RESET_MAX:
+func _touch(was_grounded: bool = false) -> void:
+	if (was_grounded or well.grounded()) and lock_resets < Defs.LOCK_RESET_MAX:
 		lock_timer = Defs.LOCK_DELAY_TICKS
 		lock_resets += 1
 
 
-## Swaps the piece in play for the other one on the table. The piece put back
-## is the next one to fall. If the other piece has no room, nothing changes.
-func _swap() -> void:
+func _swap() -> bool:
 	var keep := {"shape": well.shape, "rot": well.rot, "px": well.px, "py": well.py, "color": well.color, "pid": well.pid}
 	var current: Dictionary = table[0]
 	table[0] = table[1]
@@ -237,7 +260,7 @@ func _swap() -> void:
 		well.color = keep.color
 		well.pid = keep.pid
 		well.has_piece = true
-		return
+		return false
 	next_pid += 1
 	fall_timer = Defs.fall_ticks(_h().play_ticks)
 	lock_timer = Defs.LOCK_DELAY_TICKS
@@ -245,6 +268,7 @@ func _swap() -> void:
 	lowest_py = well.py
 	swaps += 1
 	_h().push_event("swap", {"player": index})
+	return true
 
 
 func _lock() -> void:
@@ -280,6 +304,8 @@ func _finish_clear() -> void:
 
 func _after_lock() -> void:
 	_h().land_cullet(self)
+	if not alive:
+		return
 	table[0] = table[1]
 	table[1] = _h().draw_piece(self)
 	spawn_active()
