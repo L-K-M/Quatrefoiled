@@ -146,6 +146,31 @@ func run() -> void:
 			still = false
 	check(still, "window does not move when shake is off")
 	view.shake_scale = 1.0
+	for i in 60:
+		view._process(1.0 / 60.0)
+	# At 10 fps the spring keeps time: settled after 0.6 s as at 60 fps.
+	view.jolt(4)
+	for i in 6:
+		view._process(0.1)
+	check(absf(view.position.y - view._base_position.y) < 0.0005, "a jolt settles as fast at 10 fps")
+	# Many kicks before a frame (fast-forward, --skip) dip no deeper than one.
+	for i in 20:
+		view.jolt(6)
+	var pile := 0.0
+	for i in 36:
+		view._process(1.0 / 60.0)
+		pile = maxf(pile, view._base_position.y - view.position.y)
+	check(pile < 0.03, "kicks piling up between frames stay bounded (%.3f m)" % pile)
+	# A change of the setting shows at once on a jolt in progress.
+	view.jolt(4)
+	view._process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	view.shake_scale = 0.5
+	view._process(1.0 / 60.0)
+	check(is_equal_approx(view.position.y - view._base_position.y, view._jolt_offset * 0.5), "a gentler setting halves a jolt in progress")
+	view.shake_scale = 1.0
+	for i in 60:
+		view._process(1.0 / 60.0)
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()

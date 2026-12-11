@@ -383,20 +383,18 @@ func _process(delta: float) -> void:
 	_lift = move_toward(_lift, 0.0, delta * 7.0)
 	_update_foiled(delta)
 	_panes_node.position = Vector3(0, -_lift * Layout.CELL, 0)
-	# The jolt is a damped spring back to the base position, vertical
-	# only. Substeps of at most 1/240 s keep it the same at any frame
-	# rate; the frame's travel is clamped to 1/30 s.
-	if shake_scale == 0.0:
-		_jolt_offset = 0.0
-		_jolt_velocity = 0.0
-	else:
-		var step := minf(delta, 1.0 / 30.0)
-		var steps := maxi(1, ceili(step * 240.0))
-		var h := step / float(steps)
-		for i in steps:
-			_jolt_velocity += (-900.0 * _jolt_offset - 30.0 * _jolt_velocity) * h
-			_jolt_offset += _jolt_velocity * h
-	position = _base_position + Vector3(0.0, _jolt_offset, 0.0)
+	# The jolt is a damped spring back to the base position, vertical only,
+	# integrated in steps of at most 1/240 s so that it moves the same at any
+	# frame rate (a stall longer than a quarter second is not replayed). The
+	# spring runs at full strength and the setting scales what is shown, so
+	# changing it takes effect at once.
+	var span := minf(delta, 0.25)
+	var steps := maxi(1, ceili(span * 240.0))
+	var h := span / float(steps)
+	for i in steps:
+		_jolt_velocity += (-900.0 * _jolt_offset - 30.0 * _jolt_velocity) * h
+		_jolt_offset += _jolt_velocity * h
+	position = _base_position + Vector3(0.0, _jolt_offset * shake_scale, 0.0)
 
 
 ## The FOILED announcement settles from a slightly larger size, holds, then fades.
@@ -487,10 +485,12 @@ func _update_tray() -> void:
 
 
 ## Cullet has landed: the stack rises into place and the window jolts.
-## The kick is tuned so the first dip is about 0.02 * strength metres.
+## The kick is tuned so the first dip is about 0.02 * strength metres. Kicks
+## that come close together add up, but never beyond the strongest single
+## one, however many land between two frames (fast-forward, --skip).
 func jolt(rows: int) -> void:
 	_lift = minf(float(rows), 6.0)
-	_jolt_velocity -= 1.2 * minf(0.4 + 0.12 * rows, 1.2) * shake_scale
+	_jolt_velocity = maxf(_jolt_velocity - 1.2 * minf(0.4 + 0.12 * rows, 1.2), -1.2 * 1.2)
 
 
 func snap_piece() -> void:
