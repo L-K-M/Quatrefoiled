@@ -65,6 +65,9 @@ func run() -> void:
 	keyboard.join_pressed = true
 	game._lobby_input()
 	keyboard.join_pressed = false
+	key(KEY_W)
+	check(keyboard._tapped.has("cw"), "a key press reaches the tap latch before any tick")
+	Main.Devices.poll(keyboard)
 	game._on_joy_changed(23, true)
 	check(game.seats[0] == keyboard, "connecting a gamepad preserves an occupied keyboard")
 	var controller = game.devices.back()

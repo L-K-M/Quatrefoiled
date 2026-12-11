@@ -47,6 +47,7 @@ class Device:
 	var pause_pressed := false      # one-shot: Start or P (Esc is left to the menus)
 	var _prev := {}
 	var _stick := 0
+	var _tapped := {}             # one-shot buttons pressed since the last poll
 
 
 static func make_keyboard(layout: int) -> Device:
@@ -91,6 +92,45 @@ static func bind_menu_buttons() -> void:
 
 static func _button(d: Device, button: int) -> bool:
 	return Input.is_joy_button_pressed(d.id, button)
+
+
+## Remembers the one-shot game buttons an input event presses, so that the
+## next poll() reports them even if they were let go before it: a tap that
+## falls between two ticks, or inside a hitch where several ticks run on one
+## input snapshot, still turns, drops or swaps. Fed by TapLatch.
+static func note(devices: Array, event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key != null:
+		if not key.pressed or key.echo:
+			return
+		for d: Device in devices:
+			if d.kind != KEYBOARD:
+				continue
+			match d.keys.find(key.physical_keycode):
+				CW: d._tapped["cw"] = true
+				CCW: d._tapped["ccw"] = true
+				HARD:
+					d._tapped["hard"] = true
+					d._tapped["join"] = true
+				SWAP: d._tapped["swap"] = true
+			if key.physical_keycode == KEY_P:
+				d._tapped["pause"] = true
+		return
+	var button := event as InputEventJoypadButton
+	if button == null or not button.pressed:
+		return
+	for d: Device in devices:
+		if d.kind != GAMEPAD or d.id != button.device:
+			continue
+		match button.button_index:
+			JOY_BUTTON_A:
+				d._tapped["cw"] = true
+				d._tapped["join"] = true
+			JOY_BUTTON_RIGHT_SHOULDER: d._tapped["cw"] = true
+			JOY_BUTTON_B, JOY_BUTTON_LEFT_SHOULDER: d._tapped["ccw"] = true
+			JOY_BUTTON_X, JOY_BUTTON_DPAD_UP: d._tapped["hard"] = true
+			JOY_BUTTON_Y: d._tapped["swap"] = true
+			JOY_BUTTON_START: d._tapped["pause"] = true
 
 
 ## Reads the device. Call once per game tick: the one-shot flags are true
@@ -138,11 +178,13 @@ static func poll(d: Device) -> void:
 	d.pad.left = left
 	d.pad.right = right
 	d.pad.soft = soft
-	d.pad.rot_cw = cw and not was.get("cw", false)
-	d.pad.rot_ccw = ccw and not was.get("ccw", false)
-	d.pad.hard = hard and not was.get("hard", false)
-	d.pad.swap = swap and not was.get("swap", false)
-	d.join_pressed = join and not was.get("join", false)
+	var tapped: Dictionary = d._tapped
+	d.pad.rot_cw = (cw and not was.get("cw", false)) or tapped.has("cw")
+	d.pad.rot_ccw = (ccw and not was.get("ccw", false)) or tapped.has("ccw")
+	d.pad.hard = (hard and not was.get("hard", false)) or tapped.has("hard")
+	d.pad.swap = (swap and not was.get("swap", false)) or tapped.has("swap")
+	d.join_pressed = (join and not was.get("join", false)) or tapped.has("join")
 	d.back_pressed = d.pad.swap
-	d.pause_pressed = pause and not was.get("pause", false)
+	d.pause_pressed = (pause and not was.get("pause", false)) or tapped.has("pause")
 	d._prev = now
+	d._tapped = {}
