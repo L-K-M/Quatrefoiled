@@ -276,6 +276,18 @@ func test_volley_routing() -> void:
 	check(p0.tray_rows() == 0 and p0.deflected == 1, "a single row shatters one waiting row")
 	check(trays_except(r, [0]) == 0, "and sends nothing")
 
+	# A single in a chain breaks a waiting row with its own point and still
+	# sends what the chain adds.
+	r = playing_round()
+	p0 = r.players[0]
+	p0.add_pending(1, r.tick, 2)
+	p0.combo = 1
+	fill_rows(p0, 1, Defs.SAPPHIRE)
+	p0._lock()
+	settle(r)
+	check(p0.tray_rows() == 0 and p0.deflected == 1, "a chained single shatters one waiting row")
+	check(r.players[1].tray_rows() == 1 and trays_except(r, [1]) == 0, "and still sends the chain's row")
+
 	# A double sends one row to the rival whose colour it is.
 	r = playing_round()
 	p0 = r.players[0]
@@ -327,6 +339,18 @@ func test_volley_routing() -> void:
 	p0._lock()
 	settle(r)
 	check(p0.well.is_empty() and r.players[1].tray_rows() == 3, "a spotless single sends the bonus")
+
+	# A spotless single breaks a waiting row with its own point and still
+	# sends the whole bonus.
+	r = playing_round()
+	p0 = r.players[0]
+	p0.add_pending(1, r.tick, 2)
+	for x in range(4, Defs.WELL_W):
+		p0.well.cells[x] = Defs.AMBER
+	force_piece(p0, Defs.I, 0, 0, 1, Defs.SAPPHIRE)
+	p0._lock()
+	settle(r)
+	check(p0.deflected == 1 and r.players[1].tray_rows() == 3, "a spotless single breaks a waiting row and sends the bonus")
 
 	# The tide lifts every window and cannot be parried.
 	r = playing_round()
@@ -463,6 +487,23 @@ func test_elimination() -> void:
 			for g: Dictionary in q.table:
 				clean = clean and g.color != Defs.AMBER
 	check(clean, "amber glass already on the tables is re-cut")
+
+	# Re-cut glass takes a living rival's colour, never clear.
+	var recut_clear := false
+	for s in 8:
+		r = playing_round(s + 1)
+		for q in r.players:
+			for g: Dictionary in q.table:
+				g.color = Defs.AMBER
+		p3 = r.players[3]
+		for i in p3.well.cells.size():
+			p3.well.cells[i] = Defs.CULLET
+		p3.spawn_active()
+		for q in r.players:
+			if q.alive:
+				for g: Dictionary in q.table:
+					recut_clear = recut_clear or g.color == Defs.CLEAR
+	check(not recut_clear, "re-cut glass is never clear")
 
 	# A piece that sets entirely above the window ends the game for its owner.
 	r = playing_round()

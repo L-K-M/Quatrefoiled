@@ -114,6 +114,8 @@ func cancel_pending(n: int) -> int:
 ## colour still on tables or in play is re-cut in a living rival's colour.
 func recolor(dead_color: int) -> void:
 	var pal := palette()
+	if pal.size() > 1:
+		pal.erase(Defs.CLEAR)   # a living rival's colour, never clear glass
 	for g: Dictionary in table:
 		if g.color == dead_color:
 			g.color = pal[rng.randi() % pal.size()]
