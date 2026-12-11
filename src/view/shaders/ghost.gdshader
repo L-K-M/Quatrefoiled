@@ -7,8 +7,10 @@ uniform vec3 glass_colors[7];
 uniform float cell_size = 0.2;
 uniform float jitter = 0.08;
 uniform float strength = 1.0;
+uniform float clip_above = 1000.0;
 
 varying vec4 inst;
+varying vec3 wpos;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -26,9 +28,14 @@ void vertex() {
 	float idx = floor(INSTANCE_CUSTOM.w);
 	vec2 corner = vec2(mod(idx, 10.0), floor(idx / 10.0)) + UV;
 	VERTEX.xy = (UV + (hash22(corner + 3.7) - 0.5) * 2.0 * jitter) * cell_size;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
+	// like the glass, the outline ends at the top of the window
+	if (wpos.y > clip_above) {
+		discard;
+	}
 	int code = int(inst.x + 0.5);
 	vec2 uv = UV;
 	float d = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
