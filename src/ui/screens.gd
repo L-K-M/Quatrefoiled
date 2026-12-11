@@ -308,9 +308,12 @@ func show_pause(settings: RefCounted) -> void:
 	_hint.text = "Esc, B or Start to resume"
 
 
-func show_results(heading: String, target: int, rows: Array, hint: String) -> void:
+## `fresh` is false when the same standings come back (after a pause): the
+## confirm grace is then not started again.
+func show_results(heading: String, target: int, rows: Array, hint: String, fresh := true) -> void:
 	_open("results", 0.55)
-	_results_since = Time.get_ticks_msec()
+	if fresh:
+		_results_since = Time.get_ticks_msec()
 	_heading.text = heading
 	_sub.text = "Match standings   ·   First to %d" % target
 	for row: Array in rows:

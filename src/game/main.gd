@@ -310,7 +310,7 @@ func _set_paused(value: bool) -> void:
 	if paused:
 		screens.show_pause(settings)
 	elif state == ROUND_END or state == MATCH_END:
-		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "")
+		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "", false)
 	else:
 		screens.hide_all()
 
@@ -335,12 +335,12 @@ func _on_round_over(ranks: Array[int]) -> void:
 	screens.set_hud("")
 
 
-func _show_standings(hint: String) -> void:
+func _show_standings(hint: String, fresh := true) -> void:
 	var rows: Array = []
 	for seat: int in contest.standings():
 		var gain: int = Defs.POINTS_BY_RANK[contest.last_ranks[seat]]
 		rows.append(["%d.  %s" % [rows.size() + 1, Palette.SEAT_NAMES[seat]], "%d %s   (+%d)" % [contest.scores[seat], "pt" if contest.scores[seat] == 1 else "pts", gain]])
-	screens.show_results(_result_heading, contest.target, rows, hint)
+	screens.show_results(_result_heading, contest.target, rows, hint, fresh)
 
 
 func _after_results() -> void:
