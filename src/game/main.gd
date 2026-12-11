@@ -111,6 +111,7 @@ func _ready() -> void:
 	devices = Devices.scan()
 	Devices.bind_menu_buttons()
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	_add_settings_menu_item()
 	_start_round(true)
 	_apply_settings()
 	_fit_window()
@@ -569,6 +570,32 @@ func _update_hud() -> void:
 		var left := ceili((first - round.play_ticks) / 60.0)
 		tide = "TIDE IN %d:%02d" % [left / 60, left % 60]
 	screens.set_hud("ROUND %d      FIRST TO %d      %s" % [contest.rounds_played + 1, contest.target, tide])
+
+
+## Mac apps open their settings with Command-comma, from a "Settings…" item
+## in the application menu. Runs without a global menu (other systems,
+## headless runs) do nothing. The same function is the key callback: without
+## one, Godot passes the shortcut to the game as a plain key press instead.
+func _add_settings_menu_item() -> void:
+	if not NativeMenu.has_feature(NativeMenu.FEATURE_GLOBAL_MENU):
+		return
+	var menu := NativeMenu.get_system_menu(NativeMenu.APPLICATION_MENU_ID)
+	if menu.is_valid():
+		NativeMenu.add_item(menu, "Settings…", _open_settings_from_menu, _open_settings_from_menu, null, KEY_MASK_META | KEY_COMMA)
+
+
+## Settings… from the application menu: from the title as its Settings row
+## does; during a match (in play, on the standings or in the pause menu)
+## through the pause menu, so Back returns there. The lobby, Help and an
+## open Settings are left as they are. The menu passes the item's tag.
+func _open_settings_from_menu(_tag: Variant = null) -> void:
+	var mode: String = screens.mode()
+	if state == TITLE and mode == "title":
+		screens.show_settings(settings, "title")
+	elif state in [PLAYING, ROUND_END, MATCH_END] and mode in ["", "results", "pause"]:
+		if not paused:
+			_set_paused(true)
+		screens.show_settings(settings, "pause")
 
 
 func _unhandled_input(event: InputEvent) -> void:
