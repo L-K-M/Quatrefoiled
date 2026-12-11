@@ -302,6 +302,28 @@ func test_volley_routing() -> void:
 		check(volley.get("cancelled") == waiting and p0.deflected == waiting
 			and volley.get("sent") == expected and r.players[1].tray_rows() == expected,
 			"a chained single facing %d rows sends %d" % [waiting, expected])
+	r = playing_round()
+	p0 = r.players[0]
+	fill_rows(p0, 2, Defs.SAPPHIRE)
+	p0._lock()
+	settle(r)
+	p0.add_pending(1, r.tick, 2)
+	fill_rows(p0, 1, Defs.SAPPHIRE)
+	p0._lock()
+	settle(r)
+	check(p0.tray_rows() == 0 and p0.deflected == 1, "a chained single uses its home point to break one waiting row")
+	check(r.players[1].tray_rows() == 3, "a chained single still sends its chain bonus after breaking one waiting row")
+
+	r = playing_round()
+	p0 = r.players[0]
+	p0.add_pending(1, r.tick, 2)
+	for x in range(4, Defs.WELL_W):
+		p0.well.cells[x] = Defs.AMBER
+	force_piece(p0, Defs.I, 0, 0, 1, Defs.SAPPHIRE)
+	p0._lock()
+	settle(r)
+	check(p0.tray_rows() == 0 and p0.deflected == 1 and r.players[1].tray_rows() == 3,
+		"a spotless single breaks one waiting row with its home point and still sends the full spotless bonus")
 
 	# A double sends one row to the rival whose colour it is.
 	r = playing_round()
@@ -644,6 +666,51 @@ func test_input_timing() -> void:
 	pad.clear()
 	check(p.pieces == 1, "hard drop sets the piece")
 	check(p.well.max_height() <= 2, "the piece rests on the floor")
+
+	r = playing_round()
+	p = r.players[0]
+	var swapped_to: Dictionary = p.table[1]
+	pad = Pad.new()
+	pad.swap = true
+	pad.hard = true
+	r.step([pad])
+	pad.clear()
+	check(p.pieces == 0 and p.well.shape == swapped_to.shape, "pressing swap and hard drop together does not instantly lock the swapped piece")
+
+	r = playing_round()
+	p = r.players[0]
+	p.well.cells[0 * Defs.WELL_W + 4] = Defs.AMBER
+	force_piece(p, Defs.O, 0, 3, 3, Defs.SAPPHIRE)
+	p.lock_timer = 2
+	p.lock_resets = 0
+	pad = Pad.new()
+	pad.right = true
+	r.step([pad])
+	pad.clear()
+	check(not p.well.grounded() and p.lock_timer == Defs.LOCK_DELAY_TICKS and p.lock_resets == 1,
+		"sliding off a ledge resets the lock delay")
+
+	r = playing_round()
+	p = r.players[0]
+	fill_rows(p, 1, Defs.SAPPHIRE)
+	p._lock()
+	pad = Pad.new()
+	pad.right = true
+	for i in Defs.CLEAR_DELAY_TICKS:
+		r.step([pad])
+	var spawned_px: int = p.well.px
+	r.step([pad])
+	pad.clear()
+	check(p.well.px == spawned_px + 1, "holding a direction during line clear charges DAS for the next piece")
+
+	r = playing_round()
+	p = r.players[1]
+	p.well.cells[(Defs.ROWS - 1) * Defs.WELL_W + 0] = Defs.AMBER
+	p.add_pending(2, r.tick, 0)
+	force_piece(p, Defs.O, 0, 0, 2, Defs.AMBER)
+	p._lock()
+	check(not p.alive and last_event(r, "cullet").get("from", -1) == 0,
+		"cullet pushing glass past the buffer eliminates the window and still credits the sender")
 
 
 func run_bots(p_seed: int, levels: Array) -> Round:

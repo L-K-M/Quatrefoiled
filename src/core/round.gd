@@ -119,7 +119,13 @@ func resolve_volley(p, total: int, color: int, lines: int, spotless: bool) -> vo
 			for q in players:
 				if q != p and q.alive:
 					rivals.append(q)
-			rivals.sort_custom(func(a, b): return a.well.max_height() > b.well.max_height())
+			var total_seats := maxi(players.size(), 1)
+			rivals.sort_custom(func(a, b):
+				var ha: int = a.well.max_height()
+				var hb: int = b.well.max_height()
+				if ha != hb:
+					return ha > hb
+				return (a.index + tick) % total_seats < (b.index + tick) % total_seats)
 			var k := rivals.size()
 			for i in k:
 				var rows: int = sent / k + (1 if i < sent % k else 0)
@@ -157,7 +163,7 @@ func land_cullet(p) -> int:
 	var holes := PackedInt32Array()
 	holes.resize(n)
 	holes.fill(gap)
-	p.well.insert_cullet(n, holes, p.cullet_pid)
+	var overflowed: bool = p.well.insert_cullet(n, holes, p.cullet_pid)
 	p.cullet_pid += n * Defs.WELL_W
 	# A tie goes to the batch that has waited longest, which comes first here.
 	var worst := -1
@@ -167,6 +173,8 @@ func land_cullet(p) -> int:
 			worst = seat
 			worst_rows = senders[seat]
 	push_event("cullet", {"player": p.index, "rows": n, "from": worst})
+	if overflowed:
+		eliminate(p)
 	return n
 
 
@@ -174,18 +182,27 @@ func land_cullet(p) -> int:
 ## play is lifted with its window so that it stays on top of the stack.
 func _rise_tide() -> void:
 	tide_count += 1
+	var overflowed_players: Array = []
 	for p in players:
 		if not p.alive:
 			continue
 		var holes := PackedInt32Array([cullet_rng.randi_range(0, Defs.WELL_W - 1)])
-		p.well.insert_cullet(1, holes, p.cullet_pid)
+		if p.well.insert_cullet(1, holes, p.cullet_pid):
+			overflowed_players.append(p)
 		p.cullet_pid += Defs.WELL_W
 		if p.well.has_piece:
 			p.well.py += 1
 			p.lowest_py += 1
-		for i in p.clearing_rows.size():
-			p.clearing_rows[i] += 1
+		var kept: Array[int] = []
+		for r: int in p.clearing_rows:
+			if r + 1 < Defs.ROWS:
+				kept.append(r + 1)
+		p.clearing_rows = kept
 	push_event("tide", {"count": tide_count})
+	for p in overflowed_players:
+		if state == OVER:
+			break
+		eliminate(p)
 	_tide_next = play_ticks + _tide_gap
 	_tide_gap = maxi(Defs.TIDE_MIN_GAP_TICKS, int(_tide_gap * Defs.TIDE_GAP_DECAY))
 
