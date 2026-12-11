@@ -212,6 +212,24 @@ func _on_settings_changed() -> void:
 	settings.save()
 
 
+## A short shake on the pad in this seat, when there is one.
+func _rumble(seat: int, weak: float, strong: float, seconds: float) -> void:
+	if not settings.rumble:
+		return
+	if seat < 0 or seat >= seats.size():
+		return
+	var d = seats[seat]
+	if d == null or d.kind != Devices.GAMEPAD:
+		return
+	Input.start_joy_vibration(d.id, weak, strong, seconds)
+
+
+## Shakes every gamepad seat, for events that belong to the whole hall.
+func _rumble_all(weak: float, strong: float, seconds: float) -> void:
+	for i in 4:
+		_rumble(i, weak, strong, seconds)
+
+
 func _on_joy_changed(id: int, connected: bool) -> void:
 	if connected:
 		devices.append(Devices.make_gamepad(id))
@@ -436,6 +454,7 @@ func _sounds_of_play() -> void:
 			seen[2] = p.pieces
 			if p.pieces > 0:
 				sfx.play("drop" if seats[i].pad.hard else "set", i, -9.0)
+				_rumble(i, 0.08, 0.0, 0.03)
 
 
 func _on_event(e: Dictionary) -> void:
@@ -446,6 +465,7 @@ func _on_event(e: Dictionary) -> void:
 			if not quiet:
 				sfx.play("go")
 				screens.flash_center("GO", 0.8)
+			_rumble_all(0.15, 0.0, 0.1)
 		"spawn":
 			views[e.player].refresh()
 			views[e.player].snap_piece()
@@ -458,6 +478,8 @@ func _on_event(e: Dictionary) -> void:
 			views[e.player].refresh()
 			var rows: Array = e.rows
 			_last_clear[e.player] = rows
+			var hit: int = mini(rows.size(), 4)
+			_rumble(e.player, 0.15 + 0.08 * hit, 0.0, 0.06 + 0.04 * hit)
 			for y: int in rows:
 				if y < Defs.WELL_H:
 					fx.burst(views[e.player].row_position(y), 2.0, Palette.GLASS[e.color], 9)
@@ -484,6 +506,7 @@ func _on_event(e: Dictionary) -> void:
 		"cullet":
 			views[e.player].refresh()
 			views[e.player].jolt(e.rows)
+			_rumble(e.player, minf(0.30 + 0.06 * e.rows, 0.8), minf(0.20 + 0.06 * e.rows, 0.9), minf(0.12 + 0.04 * e.rows, 0.6))
 			if e.from >= 0:
 				views[e.player].show_foiled(e.rows, e.from)
 			_shake += 0.04 * e.rows
@@ -495,6 +518,7 @@ func _on_event(e: Dictionary) -> void:
 			for view in views:
 				view.refresh()
 				view.jolt(1)
+			_rumble_all(0.2, 0.1, 0.18)
 			_shake += 0.2
 			if not quiet:
 				sfx.play("tide", -1, -4.0)
@@ -504,6 +528,7 @@ func _on_event(e: Dictionary) -> void:
 		"out":
 			for view in views:
 				view.refresh()
+			_rumble(e.player, 0.6, 1.0, 0.7)
 			views[e.player].set_out(e.rank)
 			views[e.player].hold_foiled()
 			var colors: Array = []

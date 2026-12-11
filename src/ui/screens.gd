@@ -282,6 +282,7 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Screen shake", ["Off", "Gentle", "Full"], int(round(settings.shake * 2.0)))
 	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
 	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
+	_list.add_option("Rumble", ["Off", "On"], 1 if settings.rumble else 0)
 	_list.add_action("Back", func(): _go_back())
 	_hint.text = "Left and right change a setting   Enter, A, Esc or B to go back"
 
@@ -364,6 +365,7 @@ func _on_changed(index: int) -> void:
 		5: s.shake = _list.option_value(index) / 2.0
 		6: s.reduce_flash = _list.option_value(index) == 1
 		7: s.strong_marks = _list.option_value(index) == 1
+		8: s.rumble = _list.option_value(index) == 1
 	settings_changed.emit()
 
 
