@@ -147,6 +147,7 @@ func _quit() -> void:
 	_quitting = true
 	set_process(false)
 	set_physics_process(false)
+	_stop_rumble()
 	sfx.stop_all()
 	# Start the drain interval on a fresh frame, even after a long startup frame.
 	await get_tree().process_frame
@@ -214,7 +215,7 @@ func _on_settings_changed() -> void:
 
 ## A short shake on the pad in this seat, when there is one.
 func _rumble(seat: int, weak: float, strong: float, seconds: float) -> void:
-	if not settings.rumble:
+	if attract or not settings.rumble:
 		return
 	if seat < 0 or seat >= seats.size():
 		return
@@ -228,6 +229,14 @@ func _rumble(seat: int, weak: float, strong: float, seconds: float) -> void:
 func _rumble_all(weak: float, strong: float, seconds: float) -> void:
 	for i in 4:
 		_rumble(i, weak, strong, seconds)
+
+
+## Stops any shake, so a pad does not buzz on after a pause or a quit.
+func _stop_rumble() -> void:
+	for i in 4:
+		var d = seats[i]
+		if d != null and d.kind == Devices.GAMEPAD:
+			Input.stop_joy_vibration(d.id)
 
 
 func _on_joy_changed(id: int, connected: bool) -> void:
@@ -326,6 +335,7 @@ func _set_paused(value: bool) -> void:
 		return
 	paused = value
 	if paused:
+		_stop_rumble()
 		screens.show_pause(settings)
 	elif state == ROUND_END or state == MATCH_END:
 		_show_standings("Enter or A returns to the lobby" if state == MATCH_END else "")
