@@ -8,6 +8,7 @@ const Pad = preload("res://src/core/pad.gd")
 const Round = preload("res://src/core/round.gd")
 const Match = preload("res://src/core/match.gd")
 const Bot = preload("res://src/core/bot.gd")
+const Devices = preload("res://src/game/devices.gd")
 
 var _checks := 0
 var _failures := 0
@@ -32,6 +33,7 @@ func _initialize() -> void:
 	test_elimination()
 	test_tide_during_clear()
 	test_input_timing()
+	test_tap_latch()
 	test_determinism()
 	test_bot_round()
 	test_bot_planning()
@@ -737,6 +739,111 @@ func run_bots(p_seed: int, levels: Array) -> Round:
 		r.events.clear()
 		guard += 1
 	return r
+
+
+func key_event(code: Key, pressed := true, echo := false) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	event.echo = echo
+	return event
+
+
+func test_tap_latch() -> void:
+	var a := Devices.make_keyboard(0)
+	var b := Devices.make_keyboard(1)
+	var pad := Devices.make_gamepad(7)
+	var devices: Array = [a, b, pad]
+	for d in devices:
+		Devices.poll(d)
+	# Nothing is held in a headless run, so only the latch can report these.
+	Devices.note(devices, key_event(KEY_SPACE))
+	Devices.poll(a)
+	Devices.poll(b)
+	check(a.pad.hard and a.join_pressed and not b.pad.hard, "a tap let go before the tick still drops, on its own keyboard only")
+	Devices.poll(a)
+	check(not a.pad.hard and not a.join_pressed, "a latched tap counts once")
+	Devices.note(devices, key_event(KEY_W))
+	Devices.note(devices, key_event(KEY_Q))
+	Devices.note(devices, key_event(KEY_E))
+	Devices.poll(a)
+	check(a.pad.rot_cw and a.pad.rot_ccw and a.pad.swap and a.back_pressed, "taps on turn, turn back and swap are all kept")
+	Devices.note(devices, key_event(KEY_SPACE, true, true))
+	Devices.note(devices, key_event(KEY_E, false))
+	Devices.note(devices, key_event(KEY_A))
+	Devices.poll(a)
+	check(not a.pad.hard and not a.pad.swap and not a.pad.left, "key repeat, releases and moves are not latched")
+	Devices.note(devices, key_event(KEY_P))
+	Devices.poll(a)
+	Devices.poll(b)
+	check(a.pause_pressed and b.pause_pressed, "P pauses from any keyboard")
+	var x := InputEventJoypadButton.new()
+	x.button_index = JOY_BUTTON_X
+	x.device = 8
+	x.pressed = true
+	Devices.note(devices, x)
+	Devices.poll(pad)
+	check(not pad.pad.hard, "another gamepad's tap is not this pad's")
+	x.device = 7
+	Devices.note(devices, x)
+	var a_button := InputEventJoypadButton.new()
+	a_button.button_index = JOY_BUTTON_A
+	a_button.device = 7
+	a_button.pressed = true
+	Devices.note(devices, a_button)
+	Devices.poll(pad)
+	check(pad.pad.hard and pad.pad.rot_cw and pad.join_pressed, "gamepad taps are latched for their own pad")
+	# Two taps before a tick turn twice, on two ticks; flush forgets them all.
+	Devices.note(devices, key_event(KEY_W))
+	Devices.note(devices, key_event(KEY_W))
+	Devices.poll(a)
+	var first: bool = a.pad.rot_cw
+	Devices.poll(a)
+	var second: bool = a.pad.rot_cw
+	Devices.poll(a)
+	check(first and second and not a.pad.rot_cw, "two taps before a tick are two turns, one per tick")
+	for i in 5:
+		Devices.note(devices, key_event(KEY_SPACE))
+	Devices.poll(a)
+	Devices.flush(a)
+	check(not a.pad.hard and not a.join_pressed and a._tapped.is_empty(), "flush forgets every latched press, and what the last poll reported")
+	Devices.poll(a)
+	check(not a.pad.hard, "nothing comes back after a flush")
+	# Trigger presses are latched too, once per press past the press point.
+	var rt := InputEventJoypadMotion.new()
+	rt.device = 7
+	rt.axis = JOY_AXIS_TRIGGER_RIGHT
+	for v in [0.9, 0.0]:
+		rt.axis_value = v
+		Devices.note(devices, rt)
+	Devices.poll(pad)
+	check(pad.pad.hard, "a right-trigger tap let go before the tick still drops")
+	for v in [0.9, 0.55, 0.9]:
+		rt.axis_value = v
+		Devices.note(devices, rt)
+	Devices.poll(pad)
+	var once: bool = pad.pad.hard
+	Devices.poll(pad)
+	check(once and not pad.pad.hard, "a trigger wavering near its press point presses once")
+	# poll() follows the trigger with the same hysteresis (headless, the axis
+	# reads 0, so the trigger is let go)
+	pad._triggers[JOY_AXIS_TRIGGER_RIGHT] = true
+	Devices.poll(pad)
+	check(pad._triggers.get(JOY_AXIS_TRIGGER_RIGHT) == false and not pad.pad.hard, "polling a trigger at rest lets it go")
+	var lt := InputEventJoypadMotion.new()
+	lt.device = 8
+	lt.axis = JOY_AXIS_TRIGGER_LEFT
+	lt.axis_value = 1.0
+	Devices.note(devices, lt)
+	Devices.poll(pad)
+	check(not pad.pad.swap, "another gamepad's trigger is not this pad's")
+	lt.device = 7
+	lt.axis_value = 0.0
+	Devices.note(devices, lt)
+	lt.axis_value = 1.0
+	Devices.note(devices, lt)
+	Devices.poll(pad)
+	check(pad.pad.swap and pad.back_pressed, "a left-trigger tap swaps")
 
 
 func test_determinism() -> void:

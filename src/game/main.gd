@@ -6,6 +6,7 @@ const Round = preload("res://src/core/round.gd")
 const Match = preload("res://src/core/match.gd")
 const Bot = preload("res://src/core/bot.gd")
 const Devices = preload("res://src/game/devices.gd")
+const TapLatch = preload("res://src/game/tap_latch.gd")
 const Settings = preload("res://src/game/settings.gd")
 const Sfx = preload("res://src/game/sfx.gd")
 const Stage = preload("res://src/view/stage.gd")
@@ -126,6 +127,7 @@ func _ready() -> void:
 		view.setup(i)
 		views.append(view)
 	devices = Devices.scan()
+	add_child(TapLatch.new(devices))
 	Devices.bind_menu_buttons()
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	_add_settings_menu_item()
@@ -401,7 +403,7 @@ func _enter_lobby() -> void:
 	_sync_visual_pause()
 	# A button that opened the lobby must be released before it can join.
 	for d in devices:
-		Devices.poll(d)
+		Devices.flush(d)
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
 	settings.save()
@@ -439,6 +441,11 @@ func _start_match() -> void:
 ## Starts a round. Behind the menus the hall keeps playing a bot round.
 func _start_round(p_attract: bool) -> void:
 	attract = p_attract
+	if not attract:
+		# a press that started the match or the round (a second Start, or P)
+		# does not carry into it
+		for d in devices:
+			Devices.flush(d)
 	_seed = _fixed_seed if _fixed_seed >= 0 else _rng.randi()
 	round = Round.new()
 	round.setup(_seed)
@@ -471,6 +478,11 @@ func _start_round(p_attract: bool) -> void:
 func _set_paused(value: bool) -> void:
 	if state == TITLE or state == LOBBY:
 		return
+	if paused and not value:
+		# the button that closed the menu (Space or A on Resume, B) is not
+		# also a press in the game
+		for d in devices:
+			Devices.flush(d)
 	paused = value
 	_sync_visual_pause()
 	if paused:

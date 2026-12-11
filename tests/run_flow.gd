@@ -145,6 +145,9 @@ func run() -> void:
 	keyboard.join_pressed = true
 	game._lobby_input()
 	keyboard.join_pressed = false
+	key(KEY_W)
+	check(keyboard._tapped.has("cw"), "a key press reaches the tap latch before any tick")
+	Main.Devices.poll(keyboard)
 	game._on_joy_changed(23, true)
 	check(game.seats[0] == keyboard, "connecting a gamepad preserves an occupied keyboard")
 	var controller = game.devices.back()
@@ -175,6 +178,7 @@ func run() -> void:
 	controller.join_pressed = true
 	game._lobby_input()
 	controller.join_pressed = false
+	key(KEY_P)
 	key(KEY_ENTER)
 	check(game.state == Main.PLAYING and game.contest.target == 5 and game.bots[2].level == 2, "start uses the displayed target and difficulty")
 	game._on_event({"type": "volley", "from": 0, "color": 1, "lines": 2, "combo": 3, "total": 4, "cancelled": 0, "sent": 4, "spotless": false, "shares": [[2, 4]]})
@@ -186,6 +190,8 @@ func run() -> void:
 	game.views[0].clear_callouts()
 	game.views[2].clear_callouts()
 	check(not game.views[0].callout_label.visible and not game.views[2]._target_scrim.visible, "callouts clear on reset")
+	game._physics_process(1.0 / 60)
+	check(not game.paused, "a pause pressed in the lobby does not pause the new match")
 	game._on_joy_changed(23, false)
 	check(game.seats[0] == keyboard and game.bots[0] == null, "disconnect preserves the other human")
 	check(game.seats[1] == null and game.bots[1] != null, "a bot takes over the disconnected seat")
@@ -264,6 +270,10 @@ func run() -> void:
 	list._activate()
 	check(acted[0] == 1 and list.items[0].label == "Reset", "a confirmed row that stays open shows its own label again")
 	list.free()
+	key(KEY_ESCAPE)
+	key(KEY_SPACE)
+	game._physics_process(1.0 / 60)
+	check(not game.paused and not keyboard.pad.hard, "Space on Resume resumes without dropping Keyboard A's piece")
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	var ended_contest = game.contest
