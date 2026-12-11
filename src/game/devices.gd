@@ -60,7 +60,8 @@ static func make_keyboard(layout: int) -> Device:
 	return d
 
 
-static func make_gamepad(joy: int, number: int) -> Device:
+## `number` is the pad's place among those present (see next_pad_number()).
+static func make_gamepad(joy: int, number: int = 1) -> Device:
 	var d := Device.new()
 	d.kind = GAMEPAD
 	d.id = joy
