@@ -278,6 +278,7 @@ func _start_match() -> void:
 ## Starts a round. Behind the menus the hall keeps playing a bot round.
 func _start_round(p_attract: bool) -> void:
 	attract = p_attract
+	stage.celebrate(-1)
 	_seed = _fixed_seed if _fixed_seed >= 0 else _rng.randi()
 	round = Round.new()
 	round.setup(_seed)
@@ -320,6 +321,7 @@ func _on_round_over(ranks: Array[int]) -> void:
 		view.refresh()
 		view.status_label.visible = false
 		view.clear_foiled()
+	stage.celebrate(ranks.find(1))
 	if attract:
 		_attract_timer = 5.0
 		return

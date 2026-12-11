@@ -14,6 +14,9 @@ var _quad: ArrayMesh
 var _candle_lights: Array[OmniLight3D] = []
 var _candle_energy: Array[float] = []
 var _time := 0.0
+var foils: Array[MeshInstance3D] = []
+var _foil_seat := -1
+var _foil_time := 0.0
 
 
 func _ready() -> void:
@@ -48,6 +51,27 @@ func _process(delta: float) -> void:
 	for i in _candle_lights.size():
 		var flicker := 0.86 + 0.09 * sin(_time * 7.3 + i * 2.1) + 0.05 * sin(_time * 17.1 + i * 5.3)
 		_candle_lights[i].light_energy = _candle_energy[i] * flicker * (1.0 if candles_enabled else 0.0)
+	_update_foils(delta)
+
+
+## The winning glazier's quatrefoil pulses above their window; the others dim.
+func _update_foils(delta: float) -> void:
+	if _foil_seat < 0 or _foil_seat >= foils.size():
+		return
+	_foil_time += delta
+	var pulse := 1.4 + 0.7 * sin(_foil_time * 5.0)
+	for i in foils.size():
+		var mat: ShaderMaterial = foils[i].material_override
+		mat.set_shader_parameter("backlight", pulse if i == _foil_seat else 0.45)
+
+
+## Seat whose foil celebrates, or -1 to return all foils to their resting glow.
+func celebrate(seat: int) -> void:
+	_foil_seat = seat
+	_foil_time = 0.0
+	for i in foils.size():
+		var mat: ShaderMaterial = foils[i].material_override
+		mat.set_shader_parameter("backlight", 1.4 if seat < 0 or i == seat else 0.45)
 
 
 static func shader_material(path: String, params: Dictionary = {}) -> ShaderMaterial:
@@ -266,6 +290,7 @@ func _build_dressing() -> void:
 		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mark.position = Vector3(cx, Layout.SPRING + Layout.FOIL_Y, Layout.GLASS_Z)
 		add_child(mark)
+		foils.append(mark)
 
 
 func _build_candles() -> void:
