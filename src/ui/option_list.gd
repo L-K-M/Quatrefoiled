@@ -79,9 +79,10 @@ func _move(step: int) -> void:
 	for n in items.size():
 		index = posmod(index + step, items.size())
 		if _focusable(index):
-			focus = index
-			queue_redraw()
-			moved.emit(focus)
+			if index != focus:
+				focus = index
+				queue_redraw()
+				moved.emit(focus)
 			return
 
 
@@ -136,7 +137,7 @@ func _gui_input(event: InputEvent) -> void:
 		var index := _row_at(event.position)
 		if index != _mouse_row:
 			_mouse_row = index
-			if index >= 0 and _focusable(index):
+			if index >= 0 and _focusable(index) and index != focus:
 				focus = index
 				queue_redraw()
 				moved.emit(focus)

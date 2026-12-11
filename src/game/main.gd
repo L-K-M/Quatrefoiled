@@ -428,8 +428,8 @@ func _sounds_of_play() -> void:
 			continue
 		var p = round.players[i]
 		var w = p.well
-		var seen: Array = _watch[i]
-		var fresh: bool = seen.size() >= 4 and w.pid != seen[3]
+		var seen: Array = _watch[i]      # [px, rot, pieces, pid]
+		var fresh: bool = w.pid != seen[3]
 		if w.has_piece and p.clear_timer == 0 and not fresh:
 			if w.rot != seen[1]:
 				sfx.play("turn", i, -14.0)
@@ -437,15 +437,11 @@ func _sounds_of_play() -> void:
 				sfx.play("tick", i, -17.0)
 		seen[0] = w.px
 		seen[1] = w.rot
-		if seen.size() < 4:
-			seen.append(p.pieces)
-			seen.append(w.pid)
-		else:
-			seen[3] = w.pid
-			if p.pieces != seen[2]:
-				seen[2] = p.pieces
-				if p.pieces > 0:
-					sfx.play("drop" if seats[i].pad.hard else "set", i, -9.0)
+		seen[3] = w.pid
+		if p.pieces != seen[2]:
+			seen[2] = p.pieces
+			if p.pieces > 0:
+				sfx.play("drop" if seats[i].pad.hard else "set", i, -9.0)
 
 
 func _on_event(e: Dictionary) -> void:

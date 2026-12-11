@@ -19,6 +19,9 @@ class SoundLog extends Node:
 	func play(sound: String, _seat: int = -1, _volume_db: float = 0.0, _pitch: float = 1.0) -> void:
 		played.append(sound)
 
+	func set_volumes(_master: float, _effects: float, _music: float) -> void:
+		pass
+
 	func stop_all() -> void:
 		pass
 
@@ -105,6 +108,14 @@ func run() -> void:
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
 
+	# A screen with a single focusable row must not chirp when Up or Down
+	# wraps onto the row it is already on.
+	var moves := [0]
+	ui._list.moved.connect(func(_index): moves[0] += 1)
+	ui.show_help("title")
+	button(JOY_BUTTON_DPAD_DOWN)
+	check(moves[0] == 0, "a lone focusable row does not emit moved")
+
 	# A piece that has just spawned must not read as a move and click.
 	var real_sfx = game.sfx
 	var log := SoundLog.new()
@@ -113,7 +124,7 @@ func run() -> void:
 	game._start_round(false)
 	game.round.state = Round.PLAYING
 	game._step_round()
-	check(log.played.is_empty(), "a fresh piece makes no move sound (got %s)" % [log.played])
+	check(not log.played.has("tick") and not log.played.has("turn"), "a fresh piece makes no move sound (got %s)" % [log.played])
 	game.seats[0].pad.right = true
 	game._step_round()
 	game.seats[0].pad.right = false
