@@ -287,7 +287,7 @@ func _start_round(p_attract: bool) -> void:
 	_count_shown = 0
 	_tide_shown = false
 	for i in 4:
-		var caption := Palette.SEAT_NAMES[i].to_upper()
+		var caption := ""
 		var score := 0
 		if attract:
 			bots.append(Bot.new(round.players[i], round, Bot.NORMAL, _seed * 31 + i + 1))

@@ -10,6 +10,7 @@ const Textures = preload("res://src/view/textures.gd")
 const MeshKit = preload("res://src/view/mesh_kit.gd")
 
 const LABEL_PIXEL := 0.0025        # metres per font pixel on the labels
+const PLAQUE_LINE := 0.10          # from the plaque's middle to its second line, in metres
 const MAX_TRAY := 24
 const PROJ_SIZE := 80              # the projector image is square; the well fills its middle
 const PROJ_CELL := 4
@@ -27,7 +28,8 @@ var ghost: MultiMesh
 var table: MultiMesh
 var tray: MultiMesh
 var projector: SpotLight3D
-var name_label: Label3D
+var name_label: Label3D            # the window's colour, in that colour
+var who_label: Label3D             # who plays it: a keyboard, a gamepad, a bot
 var score_label: Label3D
 var status_label: Label3D
 var foiled_label: Label3D
@@ -49,6 +51,7 @@ var shake_scale := 1.0
 var _foiled_time := 0.0
 var _foiled_span := 1.0
 var _foiled_since := 99.0
+var _plaque_y := 0.0
 var _foiled_from := -1
 var _base_position := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
@@ -139,9 +142,17 @@ func _build_labels() -> void:
 	var font: Font = load("res://assets/fonts/Cinzel-VF.ttf")
 	var plaque_y := Layout.PLAQUE_Y - Layout.SILL
 	var plaque_z := 0.04 - Layout.GLASS_Z
-	name_label = _label(font, 56, Color(0.95, 0.80, 0.46))
+	# The plaque says whose colour this window is, in that colour, because
+	# glass of a colour flies to the window of that colour; under it, smaller,
+	# who is playing it.
+	name_label = _label(font, 56, Palette.seat_color(seat).lerp(Color(1.0, 1.0, 1.0), 0.45))
 	name_label.position = Vector3(1.0 - 0.22, plaque_y, plaque_z)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.text = Palette.SEAT_NAMES[seat].to_upper()
+	who_label = _label(font, 42, Color(0.95, 0.80, 0.46))
+	who_label.position = Vector3(1.0 - 0.22, plaque_y - PLAQUE_LINE, plaque_z)
+	who_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_plaque_y = plaque_y
 	score_label = _label(font, 76, Color(1.0, 0.90, 0.62))
 	score_label.position = Vector3(1.0 + 0.5, plaque_y, plaque_z)
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -170,12 +181,16 @@ func _build_labels() -> void:
 	_foiled_scrim.position = Vector3(1.0, 2.82, 0.28)
 	_foiled_scrim.visible = false
 	add_child(_foiled_scrim)
-	set_caption(Palette.SEAT_NAMES[seat].to_upper())
+	set_caption("")
 	set_score(0)
 
 
+## Who plays the window, on the plaque's second line. Without it (the demo
+## behind the menus) the colour's name sits alone in the middle.
 func set_caption(text: String) -> void:
-	name_label.text = text
+	who_label.text = text
+	who_label.visible = text != ""
+	name_label.position.y = _plaque_y + (PLAQUE_LINE * 0.6 if text != "" else 0.0)
 
 
 func set_score(points: int) -> void:
