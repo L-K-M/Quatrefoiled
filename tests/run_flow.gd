@@ -115,6 +115,20 @@ func run() -> void:
 	game._process(1.0 / 60.0)
 	check(game.stage.camera.h_offset == 0.0 and game.stage.camera.v_offset == 0.0, "camera does not move when shake is off")
 	game.settings.shake = 1.0
+	# FastNoiseLite narrows coordinates to single precision. After days
+	# of uptime consecutive frames can otherwise sample the same point.
+	game._shake_time = 100.0 * 3600.0
+	game._shake = 0.0
+	game._process(1.0 / 60.0)
+	var repeats := 0
+	for i in 120:
+		var previous: float = game.stage.camera.h_offset
+		game._shake = 1.5
+		game._process(1.0 / 60.0)
+		if game.stage.camera.h_offset == previous:
+			repeats += 1
+	check(repeats < 3, "camera samples stay distinct after long uptime (%d repeats)" % repeats)
+	game._shake = 0.0
 	var view = game.views[0]
 	view.shake_scale = 1.0
 	view.jolt(4)

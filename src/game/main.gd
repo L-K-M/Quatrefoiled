@@ -530,6 +530,10 @@ func _process(delta: float) -> void:
 	_frame += 1
 	_shake = move_toward(_shake, 0.0, delta * 2.2)
 	_shake_time += delta
+	# Large noise coordinates lose precision after long sessions. Start
+	# over only between impacts, when the change of phase is invisible.
+	if _shake == 0.0 and _shake_time >= 3600.0:
+		_shake_time = 0.0
 	# Smooth noise of about 8 Hz sampled by elapsed time, as strong as the
 	# events make it, so the motion does not depend on the frame rate.
 	var amount := minf(_shake, 1.5) * 0.012 * settings.shake
