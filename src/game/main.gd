@@ -185,10 +185,9 @@ func _parse_args() -> void:
 
 
 ## A windowed game opens at 16:9, as large as the screen's free area allows.
-## When the screen has no room for the 1920x1080 the project asks for, the
-## system squeezes the window into the free area (on macOS it opens zoomed)
-## and its shape is lost, so a size other than 1920x1080 is only kept, as a
-## deliberate choice such as --resolution, when the window was not squeezed.
+## When the screen has no room for the 1920x1080 the project asks for, macOS
+## opens the window zoomed to the free area and its shape is lost, so that
+## is refitted too. Any other size was chosen (--resolution) and is kept.
 func _fit_window() -> void:
 	get_window().min_size = MIN_WINDOW
 	if settings.fullscreen or Engine.is_embedded_in_editor():
@@ -197,9 +196,7 @@ func _fit_window() -> void:
 	if free.size.x <= 0 or free.size.y <= 0:
 		return
 	var zoomed := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED
-	var outer := DisplayServer.window_get_size_with_decorations()
-	var squeezed := zoomed or outer.x >= free.size.x or outer.y >= free.size.y
-	if DisplayServer.window_get_size() != Vector2i(1920, 1080) and not squeezed:
+	if DisplayServer.window_get_size() != Vector2i(1920, 1080) and not zoomed:
 		return
 	if zoomed:
 		# Leaving the zoomed state is animated by the system and would undo a
@@ -214,12 +211,15 @@ func _fit_window() -> void:
 			last = now
 		if _quitting or settings.fullscreen:
 			return
+	# The free area has to hold the title bar and borders too. The position
+	# set is that of the content, which sits inset from the window's corner.
 	var frame := DisplayServer.window_get_size_with_decorations() - DisplayServer.window_get_size()
+	var inset := DisplayServer.window_get_position() - DisplayServer.window_get_position_with_decorations()
 	var room := Vector2(free.size - frame)
-	var scale := minf(minf(room.x / 1920.0, room.y / 1080.0), 1.0) * 0.96
+	var scale := minf(minf(room.x / 1920.0, room.y / 1080.0) * 0.96, 1.0)
 	var want := Vector2i(int(1920.0 * scale), int(1080.0 * scale))
 	DisplayServer.window_set_size(want)
-	DisplayServer.window_set_position(free.position + (free.size - want - frame) / 2)
+	DisplayServer.window_set_position(free.position + (free.size - want - frame) / 2 + inset)
 
 
 func _apply_settings() -> void:
