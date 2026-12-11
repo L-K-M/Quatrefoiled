@@ -19,6 +19,7 @@ var _dim: ColorRect
 var _heading: Label
 var _sub: Label
 var _body: Label
+var _honours: Label
 var _list: OptionList
 var _hint: Label
 var _hud_top: Label
@@ -110,6 +111,12 @@ func _ready() -> void:
 	_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_body.visible = false
 
+	_honours = _label(_text, 27, Color(0.93, 0.85, 0.66))
+	_place(_honours, Control.PRESET_CENTER_BOTTOM, -700, -250, 700, -112)
+	_honours.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_honours.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_honours.visible = false
+
 	_mark = FoilMark.new()
 	_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in 4:
@@ -182,9 +189,12 @@ func _open(mode: String, dim: float) -> void:
 	_list.visible = true
 	_list.set_process_unhandled_input(mode != "results")
 	_list.accept_enabled = true
+	_list.offset_left = -330.0
+	_list.offset_right = 330.0
 	_list.offset_top = -170.0
 	_list.offset_bottom = 430.0
 	_body.visible = false
+	_honours.visible = false
 	_heading.visible = true
 	_sub.visible = true
 	_hint.visible = true
@@ -201,6 +211,7 @@ func hide_all() -> void:
 	_heading.visible = false
 	_sub.visible = false
 	_body.visible = false
+	_honours.visible = false
 	_hint.visible = false
 	_mark.visible = false
 
@@ -303,12 +314,21 @@ func show_pause(settings: RefCounted) -> void:
 	_hint.text = "Esc, B or Start to resume"
 
 
-func show_results(heading: String, target: int, rows: Array, hint: String) -> void:
+## rows: [label, value] or [label, value, detail]. honours are lines shown
+## on the floor of the hall, under the windows.
+func show_results(heading: String, target: int, rows: Array, hint: String, honours: Array = []) -> void:
 	_open("results", 0.55)
+	_honours.text = "\n".join(honours)
+	_honours.visible = not honours.is_empty()
+	_list.offset_left = -440.0      # room for each glazier's figures
+	_list.offset_right = 440.0
 	_heading.text = heading
 	_sub.text = "Match standings   ·   First to %d" % target
 	for row: Array in rows:
-		_list.add_text(row[0], row[1])
+		if row.size() > 2:
+			_list.add_detail_text(row[0], row[1], row[2])
+		else:
+			_list.add_text(row[0], row[1])
 	_hint.text = hint
 
 
@@ -365,6 +385,13 @@ func _on_changed(index: int) -> void:
 		6: s.reduce_flash = _list.option_value(index) == 1
 		7: s.strong_marks = _list.option_value(index) == 1
 	settings_changed.emit()
+
+
+## A click anywhere on the results goes on, as Enter or A does.
+func _input(event: InputEvent) -> void:
+	if _mode == "results" and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		confirm_pressed.emit()
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
