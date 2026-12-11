@@ -97,10 +97,17 @@ func run() -> void:
 	check(not game.paused and ui.mode() == "", "B resumes play")
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
+	var ended_contest = game.contest
+	ui._list.accept_enabled = false   # as the lobby leaves it when nobody pauses during the round
+	button(JOY_BUTTON_A)
+	key(KEY_ENTER)
+	check(game.state == Main.ROUND_END and ui.mode() == "" and game.contest == ended_contest, "the end of a round stays in view, and A or Enter does not skip it")
+	game._process(Main.STANDINGS_DELAY + 0.05)
 	check(ui.mode() == "results" and ui._list.items.size() == 4, "results show all four cumulative scores")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.PLAYING, "A starts the next round")
 	game._on_round_over(ranks)
+	game._process(Main.STANDINGS_DELAY + 0.05)
 	button(JOY_BUTTON_A)
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
 	var sent_before: Array[int] = game.contest.sent.duplicate()
@@ -128,11 +135,13 @@ func test_final_foiled(game: Main) -> void:
 	game._on_event({"type": "out", "player": 1, "rank": 2})
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
+	game._process(Main.STANDINGS_DELAY + 0.05)
 	check(game.screens._sub.text.contains("Sapphire finished 2nd · Foiled by Ruby"),
 		"results give the final top-out an unobstructed placing and attacker")
 	game._after_results()
 	game._on_event({"type": "out", "player": 1, "rank": 2})
 	game._on_round_over(ranks)
+	game._process(Main.STANDINGS_DELAY + 0.05)
 	check(not game.screens._sub.text.contains("Foiled by"), "a natural top-out has no attacker in results")
 	game._enter_title()
 	game._on_event({"type": "cullet", "player": 1, "rows": 4, "from": 0})
