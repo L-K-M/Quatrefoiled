@@ -23,6 +23,7 @@ const MATCH_END := 4
 const BOT_NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
 const COUNT_TICKS := 60
 const MIN_WINDOW := Vector2i(960, 540)
+const DESIGN_SIZE := Vector2i(1920, 1080)   # the window size the project asks for
 
 var settings: Settings
 var stage: Node3D
@@ -185,18 +186,23 @@ func _parse_args() -> void:
 
 
 ## A windowed game opens at 16:9, as large as the screen's free area allows.
-## When the screen has no room for the 1920x1080 the project asks for, macOS
-## opens the window zoomed to the free area and its shape is lost, so that
-## is refitted too. Any other size was chosen (--resolution) and is kept.
+## When the screen has no room for the 1920x1080 the project asks for, the
+## system shrinks the window to the free area (macOS opens it zoomed, other
+## systems clamp it) and its shape is lost, so that is refitted too. Any
+## other size was chosen (--resolution) and is kept.
 func _fit_window() -> void:
-	get_window().min_size = MIN_WINDOW
-	if settings.fullscreen or Engine.is_embedded_in_editor():
+	if Engine.is_embedded_in_editor():
+		return
+	if settings.fullscreen:
+		get_window().min_size = MIN_WINDOW
 		return
 	var free := DisplayServer.screen_get_usable_rect()
 	if free.size.x <= 0 or free.size.y <= 0:
 		return
+	var size := DisplayServer.window_get_size()
 	var zoomed := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED
-	if DisplayServer.window_get_size() != Vector2i(1920, 1080) and not zoomed:
+	if size != DESIGN_SIZE and not zoomed and not _squeezed(free):
+		get_window().min_size = MIN_WINDOW.min(size)
 		return
 	if zoomed:
 		# Leaving the zoomed state is animated by the system and would undo a
@@ -209,17 +215,34 @@ func _fit_window() -> void:
 			if now == last and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
 				break
 			last = now
-		if _quitting or settings.fullscreen:
+		if _quitting or settings.fullscreen or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 			return
 	# The free area has to hold the title bar and borders too. The position
 	# set is that of the content, which sits inset from the window's corner.
 	var frame := DisplayServer.window_get_size_with_decorations() - DisplayServer.window_get_size()
 	var inset := DisplayServer.window_get_position() - DisplayServer.window_get_position_with_decorations()
 	var room := Vector2(free.size - frame)
-	var scale := minf(minf(room.x / 1920.0, room.y / 1080.0) * 0.96, 1.0)
-	var want := Vector2i(int(1920.0 * scale), int(1080.0 * scale))
+	var scale := minf(minf(room.x / DESIGN_SIZE.x, room.y / DESIGN_SIZE.y) * 0.96, 1.0)
+	var want := Vector2i(int(DESIGN_SIZE.x * scale), int(DESIGN_SIZE.y * scale))
+	get_window().min_size = MIN_WINDOW.min(want)
 	DisplayServer.window_set_size(want)
 	DisplayServer.window_set_position(free.position + (free.size - want - frame) / 2 + inset)
+
+
+## The system shrank the 1920x1080 window to fit the free area: on every
+## axis where that size (with the title bar and borders) does not fit, the
+## window's frame now fills the free area. A size chosen with --resolution
+## that fits is never mistaken for that.
+func _squeezed(free: Rect2i) -> bool:
+	var outer := DisplayServer.window_get_size_with_decorations()
+	var asked := DESIGN_SIZE + outer - DisplayServer.window_get_size()
+	var overflows := false
+	for axis in 2:
+		if asked[axis] > free.size[axis]:
+			overflows = true
+			if outer[axis] < free.size[axis] - 2:
+				return false
+	return overflows
 
 
 func _apply_settings() -> void:
