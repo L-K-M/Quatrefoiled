@@ -4,6 +4,7 @@ extends RefCounted
 
 const Defs = preload("res://src/core/defs.gd")
 const Pad = preload("res://src/core/pad.gd")
+const Round = preload("res://src/core/round.gd")
 
 const EASY := 0
 const NORMAL := 1
@@ -19,6 +20,12 @@ const SKILL: Array = [
 ]
 const LINE_VALUE: Array[float] = [0.0, 1.0, 3.5, 7.0, 12.0]
 
+# Planning is the expensive part of a bot's tick, and every window gets a
+# new piece at the same moment when a round starts, so at most one bot
+# plans on any tick of a round; the others wait a tick.
+static var _plan_round := 0
+static var _plan_tick := -1
+
 var player
 var host
 var level := NORMAL
@@ -28,6 +35,7 @@ var pad := Pad.new()
 var _planned := false
 var _planned_pieces := -1
 var _plan_swap := false
+var _plan_shape := -1
 var _plan_rot := 0
 var _plan_px := 0
 var _wait := 0
@@ -49,6 +57,10 @@ func poll() -> Pad:
 		_planned = false
 		return pad
 	if not _planned or _planned_pieces != player.pieces:
+		if _plan_round == host.get_instance_id() and _plan_tick == host.tick:
+			return pad
+		_plan_round = host.get_instance_id()
+		_plan_tick = host.tick
 		var cfg: Dictionary = SKILL[level]
 		_plan()
 		_planned = true
@@ -56,6 +68,10 @@ func poll() -> Pad:
 		_dropping = false
 		_wait = int(cfg.think) + rng.randi_range(0, int(cfg.think) / 2 + 1)
 		_gap = 0
+		return pad
+	# During the count-in nothing reaches the window, so nothing is pressed:
+	# a press now would be lost, and the plan with it.
+	if host.state != Round.PLAYING:
 		return pad
 	if _dropping:
 		_wait -= 1
@@ -76,6 +92,11 @@ func poll() -> Pad:
 		_plan_swap = false
 		_gap = int(SKILL[level].gap)
 		return pad
+	if w.shape != _plan_shape:
+		# The swap was refused (no room for the other piece), so the plan is
+		# for a shape that is not in play: think again.
+		_planned = false
+		return pad
 	if w.rot != _plan_rot:
 		pad.rot_cw = true
 		_gap = int(SKILL[level].gap)
@@ -94,6 +115,7 @@ func _plan() -> void:
 	var cfg: Dictionary = SKILL[level]
 	var w = player.well
 	var base: PackedInt32Array = w.cells.duplicate()
+	var survey := _survey(base)
 	var options: Array = []
 	var slots: Array = [0]
 	if rng.randf() < float(cfg.swap):
@@ -101,18 +123,18 @@ func _plan() -> void:
 	for slot: int in slots:
 		var g: Dictionary = player.table[slot]
 		var shape: int = g.shape
+		var aim := _aim(g.color) * float(cfg.aim)
 		var turns := 2 if shape == Defs.I or shape == Defs.O or shape == Defs.S or shape == Defs.Z else 4
 		for rot in turns:
 			for px in range(-3, Defs.WELL_W + 1):
 				var py := _drop_row(base, shape, rot, px)
-				if py == -9999:
+				if py == -9999 or _locks_out(shape, rot, py):
 					continue
-				var sim := base.duplicate()
-				var lines := _set_and_clear(sim, shape, rot, px, py)
-				var score := _evaluate(sim, lines) + _aim(g.color) * float(cfg.aim)
-				options.append([score, slot == 1, rot, px])
+				var score := _score(base, survey, shape, rot, px, py) + aim
+				options.append([score, slot == 1, rot, px, shape])
 	if options.is_empty():
 		_plan_swap = false
+		_plan_shape = w.shape
 		_plan_rot = w.rot
 		_plan_px = w.px
 		return
@@ -123,6 +145,87 @@ func _plan() -> void:
 	_plan_swap = pick[1]
 	_plan_rot = pick[2]
 	_plan_px = pick[3]
+	_plan_shape = pick[4]
+
+
+## A piece that sets entirely above the window shatters it, whatever rows
+## it would complete.
+static func _locks_out(shape: int, rot: int, py: int) -> bool:
+	for c: Vector2i in Defs.SHAPES[shape][rot]:
+		if py - c.y < Defs.WELL_H:
+			return false
+	return true
+
+
+## Column heights and the holes under them, measured once per plan.
+static func _survey(cells: PackedInt32Array) -> Dictionary:
+	var heights := PackedInt32Array()
+	heights.resize(Defs.WELL_W)
+	var holes := 0
+	for x in Defs.WELL_W:
+		var roofed := false
+		for y in range(Defs.ROWS - 1, -1, -1):
+			if cells[y * Defs.WELL_W + x] != Defs.EMPTY:
+				if not roofed:
+					heights[x] = y + 1
+					roofed = true
+			elif roofed:
+				holes += 1
+	return {"heights": heights, "holes": holes}
+
+
+## What _evaluate() would say about the window with the piece set at
+## (px, py), without copying and rescanning the window for every
+## placement: a piece that completes no row only changes the columns it
+## touches. Rows it completes, and the rare piece that slips under a
+## column's top, take the full way round.
+func _score(base: PackedInt32Array, survey: Dictionary, shape: int, rot: int, px: int, py: int) -> float:
+	var cells: Array = Defs.SHAPES[shape][rot]
+	var before: PackedInt32Array = survey.heights
+	var heights: PackedInt32Array = before.duplicate()
+	var holes: int = survey.holes
+	var simple := true
+	for c: Vector2i in cells:
+		base[(py - c.y) * Defs.WELL_W + px + c.x] = Defs.RUBY
+	for c: Vector2i in cells:
+		var x := px + c.x
+		var y := py - c.y
+		if y < before[x] or _row_full(base, y):
+			simple = false
+		heights[x] = maxi(heights[x], y + 1)
+	var score: float
+	if simple:
+		# the empty panes between a column's old top and the piece's lowest
+		# pane in it are new holes (a piece's panes in a column touch)
+		for x in Defs.WELL_W:
+			if heights[x] != before[x]:
+				var low := Defs.ROWS
+				for c: Vector2i in cells:
+					if px + c.x == x:
+						low = mini(low, py - c.y)
+				holes += low - before[x]
+		var total := 0
+		var top := 0
+		var bump := 0
+		for x in Defs.WELL_W:
+			total += heights[x]
+			top = maxi(top, heights[x])
+			if x > 0:
+				bump += absi(heights[x] - heights[x - 1])
+		score = LINE_VALUE[0] - 4.5 * holes - 1.4 * bump - 0.45 * total - 0.9 * top
+	for c: Vector2i in cells:
+		base[(py - c.y) * Defs.WELL_W + px + c.x] = Defs.EMPTY
+	if not simple:
+		var sim := base.duplicate()
+		score = _evaluate(sim, _set_and_clear(sim, shape, rot, px, py))
+	return score
+
+
+static func _row_full(cells: PackedInt32Array, y: int) -> bool:
+	for x in Defs.WELL_W:
+		if cells[y * Defs.WELL_W + x] == Defs.EMPTY:
+			return false
+	return true
 
 
 static func _fits(cells: PackedInt32Array, shape: int, rot: int, px: int, py: int) -> bool:

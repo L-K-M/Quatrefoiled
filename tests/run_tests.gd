@@ -32,6 +32,7 @@ func _initialize() -> void:
 	test_input_timing()
 	test_determinism()
 	test_bot_round()
+	test_bot_planning()
 	test_match()
 	print("run_tests: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -622,6 +623,89 @@ func test_bot_round() -> void:
 		check(sorted == [1, 2, 3, 4], "bot round ranks are 1 to 4 at levels %s" % [levels])
 		for p in r.players:
 			check(p.pieces >= 5, "every bot places pieces (levels %s, seat %d placed %d)" % [levels, p.index, p.pieces])
+
+
+func test_bot_planning() -> void:
+	# The quick score of a placement is exactly the full one, on random windows
+	# with holes, for every shape, turn and column.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var compared := 0
+	var differ := 0
+	var restored := true
+	for n in 120:
+		var r := playing_round(n + 1)
+		var p = r.players[0]
+		var cells: PackedInt32Array = p.well.cells
+		for x in Defs.WELL_W:
+			var h := rng.randi_range(0, 17)
+			for y in h:
+				if y == h - 1 or rng.randf() > 0.15:
+					cells[y * Defs.WELL_W + x] = rng.randi_range(Defs.RUBY, Defs.CULLET)
+		for y in Defs.ROWS:
+			var full := true
+			for x in Defs.WELL_W:
+				full = full and cells[y * Defs.WELL_W + x] != Defs.EMPTY
+			if full:
+				cells[y * Defs.WELL_W + rng.randi_range(0, Defs.WELL_W - 1)] = Defs.EMPTY
+		p.well.cells = cells
+		var bot := Bot.new(p, r, Bot.HARD, n)
+		var base: PackedInt32Array = cells.duplicate()
+		var survey := Bot._survey(base)
+		for shape in Defs.SHAPES.size():
+			for rot in 4:
+				for px in range(-3, Defs.WELL_W + 1):
+					var py := Bot._drop_row(base, shape, rot, px)
+					if py == -9999:
+						continue
+					var quick: float = bot._score(base, survey, shape, rot, px, py)
+					var sim := base.duplicate()
+					var full: float = bot._evaluate(sim, Bot._set_and_clear(sim, shape, rot, px, py))
+					compared += 1
+					if quick != full:
+						differ += 1
+					restored = restored and base == cells
+	check(compared > 20000 and differ == 0, "the bot's quick score matches the full one (%d placements, %d differ)" % [compared, differ])
+	check(restored, "scoring leaves the window as it was")
+
+	# A placement entirely above the window is never chosen: it would shatter it.
+	# (the O's panes sit one and two rows under its origin)
+	check(Bot._locks_out(Defs.O, 0, Defs.WELL_H + 2) and not Bot._locks_out(Defs.O, 0, Defs.WELL_H + 1), "a piece set above the window locks out")
+
+	# During the count-in bots press nothing, and no two plan on the same tick.
+	var r := Round.new()
+	r.setup(5)
+	var bots: Array = []
+	for i in r.players.size():
+		bots.append(Bot.new(r.players[i], r, Bot.HARD, 40 + i))
+	var pressed := false
+	var crowded := false
+	while r.state == Round.COUNTDOWN:
+		var planning := 0
+		var pads: Array = []
+		for b in bots:
+			var before: bool = b._planned
+			var pad: Pad = b.poll()
+			pads.append(pad)
+			if b._planned and not before:
+				planning += 1
+			pressed = pressed or pad.left or pad.right or pad.soft or pad.rot_cw or pad.rot_ccw or pad.hard or pad.swap
+		crowded = crowded or planning > 1
+		r.step(pads)
+		r.events.clear()
+	check(not pressed, "bots press nothing during the count-in")
+	check(not crowded, "no two bots plan on the same tick")
+	check(bots.all(func(b): return b._planned), "every bot has a plan by GO")
+
+	# A plan for a shape that is not in play (a refused swap) is dropped.
+	var b0 = bots[0]
+	b0._plan_swap = false
+	b0._wait = 0
+	b0._gap = 0
+	b0._dropping = false
+	b0._plan_shape = (r.players[0].well.shape + 1) % Defs.SHAPES.size()
+	b0.poll()
+	check(not b0._planned, "a plan for another shape is thrown away")
 
 
 func test_match() -> void:
