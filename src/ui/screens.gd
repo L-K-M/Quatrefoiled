@@ -14,6 +14,7 @@ signal restart_pressed
 signal leave_pressed
 signal settings_changed
 signal confirm_pressed
+signal ui_sound(kind: String)
 
 var _dim: ColorRect
 var _heading: Label
@@ -123,6 +124,10 @@ func _ready() -> void:
 	_list.row_height = 50.0
 	_place(_list, Control.PRESET_CENTER, -330, -170, 330, 430)
 	_list.changed.connect(_on_changed)
+	_list.moved.connect(func(_index: int): ui_sound.emit("move"))
+	_list.activated.connect(func(index: int):
+		if _list.items[index].label != "Back":
+			ui_sound.emit("ok"))
 
 	_hint = _label(_text, 27, Color(0.90, 0.87, 0.80))
 	_place(_hint, Control.PRESET_CENTER_BOTTOM, -800, -100, 800, -28)
@@ -336,6 +341,7 @@ func flash_center(text: String, seconds: float = 1.2) -> void:
 
 
 func _go_back() -> void:
+	ui_sound.emit("back")
 	if _return_to == "pause":
 		show_pause(_settings)
 	elif _return_to == "lobby":
@@ -351,6 +357,7 @@ func _on_changed(index: int) -> void:
 		elif index == _target_row:
 			_settings.target_index = _list.option_value(index)
 		_settings.save()
+		ui_sound.emit("move")
 		return
 	if _mode != "settings":
 		return
@@ -365,6 +372,7 @@ func _on_changed(index: int) -> void:
 		6: s.reduce_flash = _list.option_value(index) == 1
 		7: s.strong_marks = _list.option_value(index) == 1
 	settings_changed.emit()
+	ui_sound.emit("preview" if index <= 1 else "move")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -374,16 +382,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				_go_back()
 				get_viewport().set_input_as_handled()
 			"pause":
+				ui_sound.emit("back")
 				resume_pressed.emit()
 				get_viewport().set_input_as_handled()
 			"lobby":
+				ui_sound.emit("back")
 				title_pressed.emit()
 				get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and not _list.accept_enabled:
 		# in the lobby the confirm button belongs to joining; Enter is the keyboard's start key
 		if event is InputEventKey and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
+			ui_sound.emit("ok")
 			start_pressed.emit()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _mode == "results":
+		ui_sound.emit("ok")
 		confirm_pressed.emit()
 		get_viewport().set_input_as_handled()

@@ -103,6 +103,7 @@ func _ready() -> void:
 	screens.leave_pressed.connect(_enter_lobby)
 	screens.settings_changed.connect(_on_settings_changed)
 	screens.confirm_pressed.connect(_after_results)
+	screens.ui_sound.connect(_on_ui_sound)
 	for i in 4:
 		var view := WindowView.new()
 		add_child(view)
@@ -212,6 +213,21 @@ func _on_settings_changed() -> void:
 	settings.save()
 
 
+func _on_ui_sound(kind: String) -> void:
+	match kind:
+		"move":
+			sfx.play("ui_move", -1, -6.0)
+		"ok":
+			sfx.play("ui_ok", -1, -4.0)
+		"back":
+			sfx.play("ui_back", -1, -4.0)
+		"preview":
+			if sfx.has_sound("deflect"):
+				sfx.play("deflect", -1, -10.0)
+			else:
+				sfx.play("ui_ok", -1, -4.0)
+
+
 func _on_joy_changed(id: int, connected: bool) -> void:
 	if connected:
 		devices.append(Devices.make_gamepad(id))
@@ -300,7 +316,8 @@ func _start_round(p_attract: bool) -> void:
 			bots.append(Bot.new(round.players[i], round, settings.bot_level, _seed * 31 + i + 1))
 			score = contest.scores[i]
 		views[i].bind(round.players[i], caption, score)
-		_watch.append([0, 0])
+		var w = round.players[i].well
+		_watch.append([w.px, w.rot, 0, w.pid])
 
 
 func _set_paused(value: bool) -> void:
@@ -413,7 +430,6 @@ func _step_round() -> void:
 	_sounds_of_play()
 
 
-## Clicks for a human player's moves and the sound of a piece being set.
 func _sounds_of_play() -> void:
 	if attract:
 		return
@@ -423,16 +439,15 @@ func _sounds_of_play() -> void:
 		var p = round.players[i]
 		var w = p.well
 		var seen: Array = _watch[i]
-		if w.has_piece and p.clear_timer == 0:
+		if w.has_piece and p.clear_timer == 0 and w.pid == seen[3]:
 			if w.rot != seen[1]:
 				sfx.play("turn", i, -14.0)
 			elif w.px != seen[0]:
 				sfx.play("tick", i, -17.0)
 		seen[0] = w.px
 		seen[1] = w.rot
-		if seen.size() < 3:
-			seen.append(p.pieces)
-		elif p.pieces != seen[2]:
+		seen[3] = w.pid
+		if p.pieces != seen[2]:
 			seen[2] = p.pieces
 			if p.pieces > 0:
 				sfx.play("drop" if seats[i].pad.hard else "set", i, -9.0)

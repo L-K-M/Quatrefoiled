@@ -91,6 +91,17 @@ func run() -> void:
 	check(game.state == Main.MATCH_END, "the target brings up the match winner")
 	button(JOY_BUTTON_A)
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
+	game.sfx._harvest_sfx(true)
+	check(game.sfx.has_sound("shatter4") and game.sfx.has_sound("tide"), "background audio synthesis populates gameplay streams")
+	var seat0_before: int = game.sfx._seat_next[0]
+	var center_before: int = game.sfx._center_next
+	game.sfx.play("ui_ok", -1)
+	check(game.sfx._center_next == (center_before + 1) % game.sfx.VOICES and game.sfx._seat_next[0] == seat0_before,
+		"centered sounds use the centered voice pool instead of seat 0")
+	var seat2_before: int = game.sfx._seat_next[2]
+	game.sfx.play("drop", 2)
+	check(game.sfx._seat_next[2] == (seat2_before + 1) % game.sfx.VOICES and game.sfx._seat_next[0] == seat0_before,
+		"seat-specific sounds advance only that seat's voice counter")
 	game.sfx.stop_all()
 	await create_timer(0.25).timeout
 	game.free()
