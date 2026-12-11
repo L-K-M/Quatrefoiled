@@ -319,6 +319,9 @@ func _on_round_over(ranks: Array[int]) -> void:
 	for view in views:
 		view.refresh()
 	if attract:
+		for view in views:
+			view.status_label.visible = false
+			view.clear_foiled()
 		_attract_timer = 5.0
 		return
 	contest.record(ranks)

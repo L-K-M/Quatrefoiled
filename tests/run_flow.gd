@@ -113,3 +113,10 @@ func test_final_foiled(game: Main) -> void:
 	game._after_results()
 	check(not game.views[1].foiled_label.visible and not game.views[1].status_label.visible,
 		"the next round clears the previous attribution and placing")
+
+	game._enter_title()
+	game._on_event({"type": "cullet", "player": 1, "rows": 4, "from": 0})
+	game._on_event({"type": "out", "player": 1, "rank": 2})
+	game._on_round_over(ranks)
+	check(not game.views[1].foiled_label.visible and not game.views[1].status_label.visible,
+		"the attract mode clears result labels behind the title")
