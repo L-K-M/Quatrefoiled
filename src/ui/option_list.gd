@@ -6,6 +6,7 @@ extends Control
 
 signal activated(index: int)
 signal changed(index: int)
+signal moved(index: int)
 
 var items: Array = []              # {label, values, value, action, enabled, kind}
 var focus := 0
@@ -80,6 +81,7 @@ func _move(step: int) -> void:
 		if _focusable(index):
 			focus = index
 			queue_redraw()
+			moved.emit(focus)
 			return
 
 
@@ -137,6 +139,7 @@ func _gui_input(event: InputEvent) -> void:
 			if index >= 0 and _focusable(index):
 				focus = index
 				queue_redraw()
+				moved.emit(focus)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var index := _row_at(event.position)
 		if index >= 0 and _focusable(index):

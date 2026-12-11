@@ -28,6 +28,7 @@ var _center_time := 0.0
 var _mode := ""
 var _return_to := ""
 var _settings: RefCounted
+var sfx: Node                      # the sound bank, set by the game; may be null in tests
 var _display: Font
 var _text: Font
 var _seats: Array = []
@@ -123,6 +124,8 @@ func _ready() -> void:
 	_list.row_height = 50.0
 	_place(_list, Control.PRESET_CENTER, -330, -170, 330, 430)
 	_list.changed.connect(_on_changed)
+	_list.moved.connect(_on_moved)
+	_list.activated.connect(_on_activated)
 
 	_hint = _label(_text, 27, Color(0.90, 0.87, 0.80))
 	_place(_hint, Control.PRESET_CENTER_BOTTOM, -800, -100, 800, -28)
@@ -335,7 +338,25 @@ func flash_center(text: String, seconds: float = 1.2) -> void:
 	_center_time = seconds
 
 
+## Plays a menu sound if a sound bank is attached.
+func _play(sound: String, volume_db: float = 0.0) -> void:
+	if sfx != null:
+		sfx.play(sound, -1, volume_db)
+
+
+func _on_moved(_index: int) -> void:
+	_play("ui_move", -4.0)
+
+
+func _on_activated(index: int) -> void:
+	# Back plays its own sound, so it does not double up.
+	if index >= 0 and index < _list.items.size() and _list.items[index].label == "Back":
+		return
+	_play("ui_ok")
+
+
 func _go_back() -> void:
+	_play("ui_back")
 	if _return_to == "pause":
 		show_pause(_settings)
 	elif _return_to == "lobby":
@@ -354,6 +375,7 @@ func _on_changed(index: int) -> void:
 		return
 	if _mode != "settings":
 		return
+	_play("ui_move", -4.0)
 	var s = _settings
 	match index:
 		0: s.master = _list.option_value(index) / 10.0
@@ -365,6 +387,9 @@ func _on_changed(index: int) -> void:
 		6: s.reduce_flash = _list.option_value(index) == 1
 		7: s.strong_marks = _list.option_value(index) == 1
 	settings_changed.emit()
+	if index == 0:
+		# give the ear something to judge the new level by
+		_play("ui_ok", -6.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
