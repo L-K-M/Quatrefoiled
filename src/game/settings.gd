@@ -32,7 +32,7 @@ static func render_fraction(choice: int) -> float:
 
 ## Auto for a screen scale: 60% of a 2x backing resolution, but never below
 ## the point resolution, so a 150% screen is drawn at two thirds; 1x and
-## anything up to 1.5x at full size.
+## anything below 1.5x at full size.
 static func auto_fraction(screen_scale: float) -> float:
 	if screen_scale < 1.5:
 		return 1.0
