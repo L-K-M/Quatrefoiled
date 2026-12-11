@@ -7,7 +7,9 @@ extends Control
 signal activated(index: int)
 signal changed(index: int)
 
-var items: Array = []              # {label, values, value, action, enabled, kind}
+const CONFIRM_SECONDS := 3.0
+
+var items: Array = []              # {label, values, value, action, enabled, kind, confirm_label}
 var focus := 0
 var font: Font
 var font_size := 30
@@ -16,6 +18,9 @@ var accept_enabled := true
 var accent := Color(0.95, 0.80, 0.46)
 var ink := Color(0.86, 0.82, 0.74)
 var _mouse_row := -1
+var _confirm_row := -1
+var _confirm_left := 0.0
+var _confirm_from := ""
 
 
 func _init() -> void:
@@ -27,17 +32,26 @@ func clear() -> void:
 	items = []
 	_mouse_row = -1
 	focus = 0
+	_disarm()
 	queue_redraw()
 
 
 func add_action(label: String, action: Callable, enabled: bool = true) -> int:
-	items.append({"label": label, "values": [], "value": 0, "action": action, "enabled": enabled, "kind": "action"})
+	items.append({"label": label, "values": [], "value": 0, "action": action, "enabled": enabled, "kind": "action", "confirm_label": ""})
+	queue_redraw()
+	return items.size() - 1
+
+
+## An action that asks first: a press swaps in confirm_label and arms the
+## row for CONFIRM_SECONDS, and only a second press in that time acts.
+func add_confirm_action(label: String, confirm_label: String, action: Callable) -> int:
+	items.append({"label": label, "values": [], "value": 0, "action": action, "enabled": true, "kind": "action", "confirm_label": confirm_label})
 	queue_redraw()
 	return items.size() - 1
 
 
 func add_option(label: String, values: Array, value: int) -> int:
-	items.append({"label": label, "values": values, "value": value, "action": Callable(), "enabled": true, "kind": "option"})
+	items.append({"label": label, "values": values, "value": value, "action": Callable(), "enabled": true, "kind": "option", "confirm_label": ""})
 	queue_redraw()
 	return items.size() - 1
 
@@ -51,7 +65,7 @@ func add_detail_text(label: String, text: String, detail: String) -> int:
 
 
 func add_text(label: String, text: String) -> int:
-	items.append({"label": label, "values": [text], "value": 0, "action": Callable(), "enabled": true, "kind": "text"})
+	items.append({"label": label, "values": [text], "value": 0, "action": Callable(), "enabled": true, "kind": "text", "confirm_label": ""})
 	queue_redraw()
 	return items.size() - 1
 
@@ -75,6 +89,42 @@ func option_value(index: int) -> int:
 	return items[index].value
 
 
+func _process(delta: float) -> void:
+	if _confirm_row < 0:
+		return
+	if focus != _confirm_row:
+		_cancel_confirm()
+		return
+	_confirm_left -= delta
+	if _confirm_left <= 0.0:
+		_cancel_confirm()
+
+
+## Forgets an armed confirm row, leaving its label as it is.
+func _disarm() -> void:
+	_confirm_row = -1
+	_confirm_left = 0.0
+	_confirm_from = ""
+
+
+## Puts an armed confirm row back to its first label.
+func _cancel_confirm() -> void:
+	if _confirm_row >= 0 and _confirm_row < items.size():
+		items[_confirm_row].label = _confirm_from
+		queue_redraw()
+	_disarm()
+
+
+## Moves the focus, putting an armed confirm row back if focus leaves it.
+func _set_focus(index: int) -> void:
+	if index == focus:
+		return
+	if _confirm_row >= 0 and index != _confirm_row:
+		_cancel_confirm()
+	focus = index
+	queue_redraw()
+
+
 func _focusable(index: int) -> bool:
 	return items[index].kind != "text" and items[index].enabled
 
@@ -86,8 +136,7 @@ func _move(step: int) -> void:
 	for n in items.size():
 		index = posmod(index + step, items.size())
 		if _focusable(index):
-			focus = index
-			queue_redraw()
+			_set_focus(index)
 			return
 
 
@@ -109,6 +158,18 @@ func _activate() -> void:
 	var item: Dictionary = items[focus]
 	if item.kind == "option":
 		_change(1)
+	elif item.confirm_label != "":
+		if _confirm_row == focus:
+			_cancel_confirm()
+			if item.action.is_valid():
+				activated.emit(focus)
+				item.action.call()
+		else:
+			_cancel_confirm()
+			_confirm_row = focus
+			_confirm_from = item.label
+			_confirm_left = CONFIRM_SECONDS
+			set_label(focus, item.confirm_label)
 	elif item.action.is_valid():
 		activated.emit(focus)
 		item.action.call()
@@ -143,12 +204,11 @@ func _gui_input(event: InputEvent) -> void:
 		if index != _mouse_row:
 			_mouse_row = index
 			if index >= 0 and _focusable(index):
-				focus = index
-				queue_redraw()
+				_set_focus(index)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var index := _row_at(event.position)
 		if index >= 0 and _focusable(index):
-			focus = index
+			_set_focus(index)
 			var item: Dictionary = items[index]
 			if item.kind == "option":
 				var value: String = item.values[item.value]

@@ -300,7 +300,7 @@ func show_settings(settings: RefCounted, return_to: String) -> void:
 	_list.add_option("Reduce flashing", ["Off", "On"], 1 if settings.reduce_flash else 0)
 	_list.add_option("Strong glass marks", ["Off", "On"], 1 if settings.strong_marks else 0)
 	_list.add_action("Back", func(): _go_back())
-	_hint.text = "Left and right change a setting   Enter, A, Esc or B to go back"
+	_hint.text = "Left and right change a setting   Esc or B goes back"
 
 
 func sync_fullscreen(enabled: bool) -> void:
@@ -315,9 +315,9 @@ func show_pause(settings: RefCounted) -> void:
 	_sub.text = ""
 	_list.add_action("Resume", func(): resume_pressed.emit())
 	_list.add_action("How to play", func(): show_help("pause"))
-	_list.add_action("Restart match", func(): restart_pressed.emit())
+	_list.add_confirm_action("Restart match", "Press again to restart", func(): restart_pressed.emit())
 	_list.add_action("Settings", func(): show_settings(_settings, "pause"))
-	_list.add_action("Leave match", func(): leave_pressed.emit())
+	_list.add_confirm_action("Leave match", "Press again to leave", func(): leave_pressed.emit())
 	_hint.text = "Esc, B or Start to resume"
 
 

@@ -4,6 +4,7 @@ extends SceneTree
 
 const Main = preload("res://src/game/main.gd")
 const Settings = preload("res://src/game/settings.gd")
+const OptionList = preload("res://src/ui/option_list.gd")
 
 class MemorySettings extends Settings:
 	func save() -> void:
@@ -102,6 +103,31 @@ func run() -> void:
 	check(game.paused and ui.mode() == "pause", "escape pauses play")
 	button(JOY_BUTTON_B)
 	check(not game.paused and ui.mode() == "", "B resumes play")
+	key(KEY_ESCAPE)
+	check(game.paused and ui.mode() == "pause", "escape pauses play again")
+	button(JOY_BUTTON_DPAD_DOWN)
+	button(JOY_BUTTON_DPAD_DOWN)
+	var round_before = game.round
+	button(JOY_BUTTON_A)
+	check(game.paused and game.round == round_before and ui._list.items[2].label == "Press again to restart", "one press of Restart only asks again")
+	ui._list._process(3.1)
+	check(game.paused and ui._list.items[2].label == "Restart match", "the restart prompt times out")
+	button(JOY_BUTTON_A)
+	check(game.paused and game.round == round_before and ui._list.items[2].label == "Press again to restart", "after the timeout one press only asks again")
+	button(JOY_BUTTON_DPAD_DOWN)
+	check(ui._list.items[2].label == "Restart match", "moving the focus puts the Restart label back")
+	button(JOY_BUTTON_DPAD_UP)
+	button(JOY_BUTTON_A)
+	check(game.paused and game.round == round_before, "after moving the focus one press only asks again")
+	button(JOY_BUTTON_A)
+	check(game.state == Main.PLAYING and not game.paused and ui.mode() == "" and game.round != round_before, "a second press of Restart restarts the match")
+	var list := OptionList.new()
+	var acted := [0]
+	list.add_confirm_action("Reset", "Press again to reset", func(): acted[0] += 1)
+	list._activate()
+	list._activate()
+	check(acted[0] == 1 and list.items[0].label == "Reset", "a confirmed row that stays open shows its own label again")
+	list.free()
 	var ranks: Array[int] = [1, 2, 3, 4]
 	game._on_round_over(ranks)
 	var ended_contest = game.contest
