@@ -427,6 +427,19 @@ func run() -> void:
 	game.stage.fit_camera(Vector2(2560, 1080))
 	check(game.stage.camera.keep_aspect == Camera3D.KEEP_HEIGHT and absf(game.stage.camera.fov - 30.425) < 0.05, "ultrawide switches to vertical camera aspect to avoid clipping arches")
 	check(game.state == Main.LOBBY and game.seats[0] == keyboard, "A returns to the lobby with seats preserved")
+	# Send a mouse press through the lobby's actual row and signal.
+	click = click.duplicate()
+	click.position = ui._list.get_global_transform_with_canvas() * Vector2(60, ui._list.row_height * 2.5)
+	var mouse_release := click.duplicate() as InputEventMouseButton
+	mouse_release.pressed = false
+	root.push_input(mouse_release, true)
+	root.push_input(click, true)
+	check(game.seats[2] == game.devices[1] and game.views[2].who_label.text == "KEYBOARD B", "clicking an open seat claims the first free device and updates its plaque")
+	check(ui._list.items[ui._seat_rows[2]].values[0] == "Keyboard B", "the clicked row shows the claimed device")
+	root.push_input(mouse_release, true)
+	root.push_input(click, true)
+	root.push_input(mouse_release, true)
+	check(game.seats[2] == null and game.views[2].who_label.text.begins_with("BOT  "), "clicking an occupied seat frees it and restores its bot plaque")
 	# A burst of clicks and sets at a window does not cut off its shatter, and
 	# sounds that belong to no window play in the middle of the hall.
 	var sfx = game.sfx

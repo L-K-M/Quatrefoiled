@@ -133,6 +133,7 @@ func _ready() -> void:
 	screens.settings_changed.connect(_on_settings_changed)
 	screens.confirm_pressed.connect(_after_results)
 	screens.lobby_cancel.connect(_on_lobby_cancel)
+	screens.seat_clicked.connect(_on_lobby_seat_clicked)
 	for i in 4:
 		var view := WindowView.new()
 		add_child(view)
@@ -344,6 +345,8 @@ func _apply_settings() -> void:
 func _on_settings_changed() -> void:
 	_apply_settings()
 	settings.save()
+	if state == LOBBY:
+		_sync_lobby_plaques()
 
 
 ## macOS reports a window's new size before its new mode while it goes in
@@ -412,6 +415,7 @@ func _on_joy_changed(id: int, connected: bool) -> void:
 				bots[seat] = Bot.new(round.players[seat], round, settings.bot_level, _seed * 31 + seat + 1)
 				views[seat].set_caption("BOT  %s" % BOT_NAMES[settings.bot_level])
 			if state == LOBBY:
+				_sync_lobby_plaques()
 				screens.refresh_lobby(_lobby_hint())
 		return
 
@@ -432,6 +436,8 @@ func _enter_title() -> void:
 	seats = [null, null, null, null]
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
+	for view in views:
+		view.set_caption("")
 	screens.show_title(settings)
 	screens.set_hud("")
 
@@ -446,8 +452,31 @@ func _enter_lobby() -> void:
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
 	settings.save()
+	_sync_lobby_plaques()
 	screens.show_lobby(settings, seats, _lobby_hint())
 	screens.set_hud("")
+
+
+func _sync_lobby_plaques() -> void:
+	for i in seats.size():
+		var caption: String = seats[i].title.to_upper() if seats[i] != null else "BOT  %s" % BOT_NAMES[settings.bot_level]
+		views[i].set_caption(caption)
+
+
+func _on_lobby_seat_clicked(seat: int) -> void:
+	if state != LOBBY or seat < 0 or seat >= seats.size():
+		return
+	if seats[seat] != null:
+		seats[seat] = null
+		sfx.play("ui_back")
+	else:
+		for d in devices:
+			if not seats.has(d):
+				seats[seat] = d
+				sfx.play("ui_ok")
+				break
+	_sync_lobby_plaques()
+	screens.refresh_lobby(_lobby_hint())
 
 
 func _keyboard_seat_count() -> int:
@@ -482,7 +511,7 @@ func _lobby_hint() -> String:
 				if joy_name != "":
 					label = "%s (%s)" % [d.title, joy_name]
 			lines.append("%s:  %s" % [label, help])
-	lines.append("Enter or Start begins the match   ·   B leaves your seat   ·   Esc goes back")
+	lines.append("Enter or Start begins the match   ·   Swap or B leaves your seat   ·   Esc goes back")
 	return "\n".join(lines)
 
 
@@ -721,6 +750,7 @@ func _lobby_input() -> void:
 			_start_match()
 			return
 	if changed:
+		_sync_lobby_plaques()
 		screens.refresh_lobby(_lobby_hint())
 
 
@@ -733,6 +763,7 @@ func _on_lobby_cancel(device_id: int) -> void:
 		if d != null and d.kind == Devices.GAMEPAD and d.id == device_id:
 			seats[i] = null
 			sfx.play("ui_back")
+			_sync_lobby_plaques()
 			screens.refresh_lobby(_lobby_hint())
 			return
 	if seats.count(null) == seats.size():
@@ -947,6 +978,8 @@ func _process(delta: float) -> void:
 		_attract_timer -= delta
 		if _attract_timer <= 0.0:
 			_start_round(true)
+			if state == LOBBY:
+				_sync_lobby_plaques()
 	stage.set_menu_focus(screens.mode() != "")
 	if _shot_path != "" and _frame >= _shot_frame:
 		var path := _shot_path
@@ -1076,6 +1109,7 @@ func _show_menu_shot() -> void:
 			_enter_lobby()
 			seats[0] = devices[0]
 			seats[2] = devices[4] if devices.size() > 4 else null
+			_sync_lobby_plaques()
 			screens.refresh_lobby(_lobby_hint())
 		"help":
 			_enter_title()

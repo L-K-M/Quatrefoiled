@@ -18,6 +18,7 @@ signal settings_changed
 signal confirm_pressed
 signal moved
 signal lobby_cancel(device_id: int)
+signal seat_clicked(seat: int)
 
 var _dim: ColorRect
 var _panel: Panel
@@ -330,7 +331,10 @@ func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
 	_sub.text = _lobby_sub()
 	_seat_rows = []
 	for i in 4:
-		_seat_rows.append(_list.add_text("%s window" % Palette.SEAT_NAMES[i], _seat_text(i)))
+		var swatch := Palette.seat_color(i).linear_to_srgb()
+		_seat_rows.append(_list.add_text(
+			"%s window" % Palette.SEAT_NAMES[i], _seat_text(i), swatch, func(): seat_clicked.emit(i)
+		))
 	_skill_row = _list.add_option("Bot skill", ["Easy", "Normal", "Hard"], settings.bot_level)
 	_target_row = _list.add_option("Match length", ["First to 5", "First to 10", "First to 15"], settings.target_index)
 	_start_row = _list.add_action(_start_label(), func(): start_pressed.emit())
@@ -340,7 +344,7 @@ func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
 
 ## Read from the keyboard layout each time, like the seat help in the hint.
 func _lobby_sub() -> String:
-	return "Join with %s, %s, %s, %s or gamepad A. Use Swap to leave your seat." % [
+	return "Click a seat, or join with %s, %s, %s, %s or gamepad A." % [
 		Devices.join_label(0), Devices.join_label(1), Devices.join_label(2), Devices.join_label(3),
 	]
 
@@ -542,7 +546,7 @@ func _on_changed(index: int) -> void:
 			_settings.bot_level = _list.option_value(index)
 		elif index == _target_row:
 			_settings.target_index = _list.option_value(index)
-		_settings.save()
+		settings_changed.emit()
 		return
 	if _mode != "settings":
 		return

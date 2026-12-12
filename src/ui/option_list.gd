@@ -32,6 +32,7 @@ func _init() -> void:
 func clear() -> void:
 	items = []
 	_mouse_row = -1
+	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	focus = 0
 	_disarm()
 	queue_redraw()
@@ -65,8 +66,8 @@ func add_detail_text(label: String, text: String, detail: String) -> int:
 	return index
 
 
-func add_text(label: String, text: String) -> int:
-	items.append({"label": label, "values": [text], "value": 0, "action": Callable(), "enabled": true, "kind": "text", "confirm_label": ""})
+func add_text(label: String, text: String, swatch: Color = Color(0, 0, 0, 0), on_click: Callable = Callable()) -> int:
+	items.append({"label": label, "values": [text], "value": 0, "action": Callable(), "enabled": true, "kind": "text", "confirm_label": "", "swatch": swatch, "on_click": on_click})
 	queue_redraw()
 	return items.size() - 1
 
@@ -129,6 +130,10 @@ func _set_focus(index: int) -> void:
 
 func _focusable(index: int) -> bool:
 	return items[index].kind != "text" and items[index].enabled
+
+
+func _clickable(index: int) -> bool:
+	return _focusable(index) or items[index].get("on_click", Callable()).is_valid()
 
 
 func _move(step: int) -> void:
@@ -205,25 +210,39 @@ func _gui_input(event: InputEvent) -> void:
 		var index := _row_at(event.position)
 		if index != _mouse_row:
 			_mouse_row = index
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if index >= 0 and _clickable(index) else Control.CURSOR_ARROW
 			if index >= 0 and _focusable(index):
 				_set_focus(index)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			queue_redraw()
+	elif event is InputEventMouseButton and event.pressed:
 		var index := _row_at(event.position)
-		if index >= 0 and _focusable(index):
+		if index < 0 or not _clickable(index):
+			return
+		var item: Dictionary = items[index]
+		if item.kind == "option" and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			_set_focus(index)
-			var item: Dictionary = items[index]
-			if item.kind == "option":
-				var value: String = item.values[item.value]
-				var value_x := size.x - 32.0 - font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-				_change(-1 if event.position.x < value_x else 1)
+			_change(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if item.kind == "text":
+				item.on_click.call()
 			else:
-				_activate()
-			accept_event()
+				_set_focus(index)
+				if item.kind == "option":
+					var value: String = item.values[item.value]
+					var value_x := size.x - 32.0 - font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+					_change(-1 if event.position.x < value_x else 1)
+				else:
+					_activate()
+		else:
+			return
+		accept_event()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_MOUSE_EXIT:
 		_mouse_row = -1
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -238,14 +257,18 @@ func _draw() -> void:
 		var color := ink
 		if focused:
 			color = accent
+		if i == _mouse_row and item.kind == "text" and _clickable(i):
+			color = accent
+			draw_rect(Rect2(0, y + 3, size.x, row_height - 6), Color(accent, 0.10))
 		if not item.enabled:
 			color.a = 0.35
 		var left := 48.0
-		if focused:
-			# a small leaded pane marks the current row
+		var swatch: Color = item.get("swatch", Color.TRANSPARENT)
+		if focused or swatch.a > 0.0:
+			# a small leaded pane marks the current row or the seat colour
 			var c := Vector2(22.0, y + row_height * 0.5)
 			var pts := PackedVector2Array([c + Vector2(0, -9), c + Vector2(9, 0), c + Vector2(0, 9), c + Vector2(-9, 0)])
-			draw_colored_polygon(pts, accent)
+			draw_colored_polygon(pts, accent if focused else swatch)
 		draw_string(font, Vector2(left, y + baseline), item.label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 		if item.kind == "option":
 			var text: String = item.values[item.value]
