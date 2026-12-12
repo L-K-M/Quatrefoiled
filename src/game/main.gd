@@ -143,7 +143,7 @@ func _ready() -> void:
 	add_child(TapLatch.new(devices, _solo_keyboard))
 	Devices.bind_menu_buttons()
 	Input.joy_connection_changed.connect(_on_joy_changed)
-	_add_settings_menu_item()
+	_setup_native_menu()
 	_start_round(true)
 	_apply_settings()
 	_fit_window()
@@ -666,7 +666,7 @@ func _physics_process(_delta: float) -> void:
 	var solo := _solo_keyboard()
 	for d in devices:
 		Devices.poll(d, d == solo)
-	if state == LOBBY:
+	if state == LOBBY and screens.mode() == "lobby":
 		_lobby_input()
 	elif state == PLAYING or state == ROUND_END or state == MATCH_END:
 		for d in devices:
@@ -1032,56 +1032,136 @@ func _shortcut_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Mac apps open their settings with Command-comma, from a "Settings…" item
-## in the application menu. Runs without a global menu (other systems,
-## headless runs) do nothing. The same function is the key callback: without
-## one, Godot passes the shortcut to the game as a plain key press instead.
-func _add_settings_menu_item() -> void:
-	if not NativeMenu.has_feature(NativeMenu.FEATURE_GLOBAL_MENU):
+enum GameMenu { LOBBY, PAUSE, RESTART, SETTINGS }
+
+
+func _setup_native_menu() -> void:
+	if OS.get_name() != "macOS" or DisplayServer.get_name() == "headless":
 		return
-	var menu := NativeMenu.get_system_menu(NativeMenu.APPLICATION_MENU_ID)
-	if menu.is_valid():
-		NativeMenu.add_item(menu, "Settings…", _open_settings_from_menu, _open_settings_from_menu, null, KEY_MASK_META | KEY_COMMA)
+	if not Engine.has_singleton("NativeMenu") or not NativeMenu.has_feature(NativeMenu.FEATURE_GLOBAL_MENU):
+		return
+	var bar := MenuBar.new()
+	bar.prefer_global_menu = true
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var game_menu := PopupMenu.new()
+	game_menu.name = "Game"
+	game_menu.add_item("Lobby", GameMenu.LOBBY, KEY_MASK_META | KEY_L)
+	game_menu.add_item("Pause / Resume", GameMenu.PAUSE, KEY_MASK_META | KEY_P)
+	game_menu.add_item("Restart Match", GameMenu.RESTART, KEY_MASK_META | KEY_R)
+	game_menu.add_separator()
+	game_menu.add_item("Settings…", GameMenu.SETTINGS, KEY_MASK_META | KEY_COMMA)
+	game_menu.id_pressed.connect(_on_game_menu)
+	bar.add_child(game_menu)
+
+	var view_menu := PopupMenu.new()
+	view_menu.name = "View"
+	view_menu.add_item("Toggle Full Screen", 0, KEY_MASK_CTRL | KEY_MASK_META | KEY_F)
+	view_menu.id_pressed.connect(func(_id: int): _toggle_fullscreen())
+	bar.add_child(view_menu)
+
+	var help_menu := PopupMenu.new()
+	help_menu.name = "Help"
+	help_menu.system_menu_id = NativeMenu.HELP_MENU_ID
+	help_menu.add_item("How to Play", 0, KEY_MASK_META | KEY_SLASH)
+	help_menu.id_pressed.connect(func(_id: int): _open_help_shortcut())
+	bar.add_child(help_menu)
+	add_child(bar)
+
+	# Keep Settings in the standard macOS application menu as well.
+	var app_menu := NativeMenu.get_system_menu(NativeMenu.APPLICATION_MENU_ID)
+	if app_menu.is_valid():
+		NativeMenu.add_item(app_menu, "Settings…", _open_settings_from_menu, _open_settings_from_menu, null, KEY_MASK_META | KEY_COMMA)
 
 
-## Settings… from the application menu: from the title as its Settings row
-## does; during a match (in play, on the standings or in the pause menu)
-## through the pause menu, so Back returns there. The lobby, Help and an
-## open Settings are left as they are. The menu passes the item's tag.
+func _on_game_menu(id: int) -> void:
+	match id:
+		GameMenu.LOBBY: _enter_lobby()
+		GameMenu.PAUSE: _toggle_pause_shortcut()
+		GameMenu.RESTART: _restart_shortcut()
+		GameMenu.SETTINGS: _open_settings_shortcut()
+
+
+func _toggle_pause_shortcut() -> void:
+	if state in [PLAYING, ROUND_END, MATCH_END]:
+		_set_paused(not paused)
+
+
+func _restart_shortcut() -> void:
+	if state in [PLAYING, ROUND_END, MATCH_END]:
+		_start_match()
+
+
 func _open_settings_from_menu(_tag: Variant = null) -> void:
-	var mode: String = screens.mode()
-	if state == TITLE and mode == "title":
-		screens.show_settings(settings, "title")
-	elif state in [PLAYING, ROUND_END, MATCH_END] and mode in ["", "results", "pause"]:
-		if not paused:
-			_set_paused(true)
-		screens.show_settings(settings, "pause")
+	_open_settings_shortcut()
+
+
+## Settings and Help return to the screen from which they were opened.
+func _shortcut_return_to() -> String:
+	match screens.mode():
+		"title": return "title"
+		"lobby": return "lobby"
+		"", "results", "pause":
+			if state in [PLAYING, ROUND_END, MATCH_END]:
+				if not paused:
+					_set_paused(true)
+				return "pause"
+	return ""
+
+
+func _open_settings_shortcut() -> void:
+	var return_to := _shortcut_return_to()
+	if return_to != "":
+		screens.show_settings(settings, return_to)
+
+
+func _open_help_shortcut() -> void:
+	var return_to := _shortcut_return_to()
+	if return_to != "":
+		screens.show_help(return_to)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_F11:
-			settings.window_mode = 0 if settings.window_mode == 2 else 2
-			screens.sync_window_mode(settings.window_mode)
-			_on_settings_changed()
+		if _is_fullscreen_key(event):
+			_toggle_fullscreen()
 		elif event.physical_keycode == KEY_ESCAPE and (screens.mode() == "" or screens.mode() == "results") and state in [PLAYING, ROUND_END, MATCH_END]:
 			_set_paused(true)
-			get_viewport().set_input_as_handled()
+		elif event.meta_pressed and OS.get_name() == "macOS":
+			var code: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
+			match code:
+				KEY_L: _enter_lobby()
+				KEY_COMMA: _open_settings_shortcut()
+				KEY_P: _toggle_pause_shortcut()
+				KEY_R: _restart_shortcut()
+				KEY_SLASH: _open_help_shortcut()
+				_: return
+		else:
+			return
+		get_viewport().set_input_as_handled()
 
 
-## Switching to another app pauses a match, so nobody loses their window
-## while they are away, and the hall is drawn at a low frame rate until the
-## game has the focus again. The match stays paused until a player resumes.
+func _has_human_player() -> bool:
+	return seats.count(null) < seats.size()
+
+
+## Keep the match paused after focus returns. Only app focus affects the FPS cap.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not _background:
 		_background = true
 		_focus_fps = Engine.max_fps
 		Engine.max_fps = BACKGROUND_FPS
-		if not paused and not _quitting and (state == PLAYING or state == ROUND_END):
-			_set_paused(true)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _background:
 		_background = false
 		Engine.max_fps = _focus_fps
+
+	if paused or _quitting:
+		return
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		if state == PLAYING and _has_human_player():
+			_set_paused(true)
+		elif state == ROUND_END and what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_set_paused(true)
 
 
 ## The pointer is hidden over the hall while a round is played and the mouse

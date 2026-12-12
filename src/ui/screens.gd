@@ -46,6 +46,7 @@ var _results_actions := false
 const RESULTS_GRACE_MS := 600
 var _return_focus := 0
 var _return_to := ""
+var _lobby_ready_hint := ""
 var _settings: RefCounted
 var sfx: Node                      # the sound bank, set by the game; may be null in tests
 var _display: Font
@@ -179,7 +180,7 @@ func _ready() -> void:
 
 	_controls_body = _label(_text, 25, Color(0.90, 0.87, 0.80))
 	_controls_body.add_theme_constant_override("line_spacing", 0)
-	_controls_body.tab_stops = PackedFloat32Array([214.0])
+	_controls_body.tab_stops = PackedFloat32Array([246.0])
 	_place(_controls_body, Control.PRESET_CENTER, -42, -425, 688, 390)
 	_controls_body.visible = false
 
@@ -366,6 +367,7 @@ func show_title(settings: RefCounted) -> void:
 func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
 	_settings = settings
 	_seats = seats
+	_lobby_ready_hint = ready_hint
 	_open("lobby", 0.5)
 	_list.accept_enabled = false
 	_heading.text = "TAKE A SEAT"
@@ -400,6 +402,7 @@ func _seat_text(seat: int) -> String:
 
 
 func refresh_lobby(ready_hint: String) -> void:
+	_lobby_ready_hint = ready_hint
 	if _mode != "lobby":
 		return
 	for i in 4:
@@ -419,10 +422,12 @@ func show_help(return_to: String) -> void:
 	_body.visible = true
 	_controls_body.text = HELP_CONTROLS % _shared_keyboard_controls()
 	if OS.get_name() == "macOS":
-		_controls_body.text += ", Ctrl+Cmd+F or Cmd+Return"
+		_controls_body.text += " or Ctrl+Cmd+F or Cmd+Return
+Lobby / Settings	Cmd+L / Cmd+,
+Pause / Restart / Help	Cmd+P / Cmd+R / Cmd+/"
 	_controls_body.visible = true
 	_help_divider.visible = true
-	_list.offset_left = -736.0
+	_list.offset_left = -709.0
 	_list.offset_right = -105.0
 	_list.offset_top = 337.0
 	_list.offset_bottom = 387.0
@@ -595,7 +600,7 @@ func _go_back() -> void:
 	if _return_to == "pause":
 		show_pause(_settings)
 	elif _return_to == "lobby":
-		show_lobby(_settings, _seats, _hint.text)
+		show_lobby(_settings, _seats, _lobby_ready_hint)
 	else:
 		show_title(_settings)
 	_list.focus = _return_focus

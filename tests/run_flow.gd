@@ -440,6 +440,48 @@ func run() -> void:
 	root.push_input(click, true)
 	root.push_input(mouse_release, true)
 	check(game.seats[2] == null and game.views[2].who_label.text.begins_with("BOT  "), "clicking an occupied seat frees it and restores its bot plaque")
+	var lobby_hint: String = ui._hint.text
+	if OS.get_name() == "macOS":
+		key(KEY_COMMA, false, true)
+	else:
+		game._open_settings_shortcut()
+	check(ui.mode() == "settings", "the Settings shortcut opens from the lobby")
+	button(JOY_BUTTON_B)
+	check(ui.mode() == "lobby" and ui._hint.text == lobby_hint, "Back from Settings restores the lobby and its controls hint")
+
+	game._start_match()
+	if OS.get_name() == "macOS":
+		var pause_chord := InputEventKey.new()
+		pause_chord.keycode = KEY_P
+		pause_chord.physical_keycode = KEY_P
+		pause_chord.meta_pressed = true
+		pause_chord.pressed = true
+		Input.parse_input_event(pause_chord)
+		Input.flush_buffered_events()
+		check(Input.is_physical_key_pressed(KEY_P), "Cmd+P leaves P physically held during the next poll")
+		game._physics_process(0.0)
+		check(game.paused and ui.mode() == "pause", "held P from Cmd+P does not immediately resume the paused game")
+		var pause_release := pause_chord.duplicate() as InputEventKey
+		pause_release.pressed = false
+		pause_release.meta_pressed = false
+		Input.parse_input_event(pause_release)
+		Input.flush_buffered_events()
+		game._set_paused(false)
+	game.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	check(game.paused and ui.mode() == "pause", "losing window focus pauses a match with a human in it")
+	game._set_paused(false)
+	var foreground_fps := Engine.max_fps
+	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(game.paused and ui.mode() == "pause", "losing app focus pauses a match with a human in it")
+	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(game.paused and Engine.max_fps == foreground_fps, "returning focus restores the frame cap and leaves the match paused")
+	game._enter_lobby()
+	game.seats[0] = null
+	game._start_match()
+	game.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	check(not game.paused, "an all-bot match keeps playing when the window loses focus")
+	game.seats[0] = keyboard
+	game._enter_lobby()
 	# A burst of clicks and sets at a window does not cut off its shatter, and
 	# sounds that belong to no window play in the middle of the hall.
 	var sfx = game.sfx
