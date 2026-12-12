@@ -88,6 +88,20 @@ func run() -> void:
 				check(d.help.contains(label), "layout %d help names %s" % [i, label])
 		check(Devices.join_label(i) != "", "layout %d has a join label" % i)
 
+	var keyboards := [Devices.make_keyboard(0), Devices.make_keyboard(1)]
+	var solo: Devices.Device = keyboards[0]
+	var tap := InputEventKey.new()
+	tap.physical_keycode = KEY_X
+	tap.pressed = true
+	Devices.note(keyboards, tap, solo)
+	Devices.poll(solo, true)
+	check(solo.pad.rot_cw, "a solo rotation alias registers even between polls")
+	Devices.poll(solo, true)
+	check(not solo.pad.rot_cw, "a solo rotation tap fires only once")
+	Devices.note(keyboards, tap)
+	Devices.poll(solo)
+	check(not solo.pad.rot_cw, "the extra rotation key stays inactive on a shared keyboard")
+
 	var game := Main.new()
 	root.add_child(game)
 	game.settings = MemorySettings.new()

@@ -139,7 +139,7 @@ func _ready() -> void:
 		view.setup(i)
 		views.append(view)
 	devices = Devices.scan()
-	add_child(TapLatch.new(devices))
+	add_child(TapLatch.new(devices, _solo_keyboard))
 	Devices.bind_menu_buttons()
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	_add_settings_menu_item()
@@ -450,10 +450,30 @@ func _enter_lobby() -> void:
 	screens.set_hud("")
 
 
+func _keyboard_seat_count() -> int:
+	var count := 0
+	for d in seats:
+		if d != null and d.kind == Devices.KEYBOARD:
+			count += 1
+	return count
+
+
+func _solo_keyboard() -> Devices.Device:
+	if state == PLAYING and _keyboard_seat_count() == 1:
+		for d in seats:
+			if d != null and d.kind == Devices.KEYBOARD:
+				return d
+	return null
+
+
 func _lobby_hint() -> String:
 	var lines: Array[String] = []
+	var keyboard_count := _keyboard_seat_count()
 	for d in seats:
 		if d != null:
+			if d.kind == Devices.KEYBOARD and keyboard_count == 1:
+				lines.append("Keyboard (Solo):  %s" % Devices.SOLO_HELP)
+				continue
 			# read the keyboard's labels now: the input source may have changed
 			var help: String = Devices.layout_help(d.keys) if d.kind == Devices.KEYBOARD else d.help
 			var label: String = d.title
@@ -483,8 +503,9 @@ func _start_round(p_attract: bool) -> void:
 	if not attract:
 		# a press that started the match or the round (a second Start, or P)
 		# does not carry into it
+		var solo := _solo_keyboard()
 		for d in devices:
-			Devices.flush(d)
+			Devices.flush(d, d == solo)
 	_resume_ticks = 0
 	_seed = _fixed_seed if _fixed_seed >= 0 else _rng.randi()
 	round = Round.new()
@@ -613,8 +634,9 @@ func _after_results() -> void:
 func _physics_process(_delta: float) -> void:
 	if round == null:
 		return
+	var solo := _solo_keyboard()
 	for d in devices:
-		Devices.poll(d)
+		Devices.poll(d, d == solo)
 	if state == LOBBY:
 		_lobby_input()
 	elif state == PLAYING or state == ROUND_END or state == MATCH_END:
@@ -668,8 +690,9 @@ func _update_fast_forward_hint() -> void:
 ## Resume, B to leave the menu) is not taken as a new press in the game:
 ## every device starts again from what is held now.
 func _hold_for_resume() -> void:
+	var solo := _solo_keyboard()
 	for d in devices:
-		Devices.flush(d)
+		Devices.flush(d, d == solo)
 	if state == PLAYING and round != null and round.state == Round.PLAYING:
 		_resume_ticks = RESUME_TICKS
 
