@@ -133,16 +133,17 @@ func _ready() -> void:
 	screens.settings_changed.connect(_on_settings_changed)
 	screens.confirm_pressed.connect(_after_results)
 	screens.lobby_cancel.connect(_on_lobby_cancel)
+	screens.seat_clicked.connect(_on_lobby_seat_clicked)
 	for i in 4:
 		var view := WindowView.new()
 		add_child(view)
 		view.setup(i)
 		views.append(view)
 	devices = Devices.scan()
-	add_child(TapLatch.new(devices))
+	add_child(TapLatch.new(devices, _solo_keyboard))
 	Devices.bind_menu_buttons()
 	Input.joy_connection_changed.connect(_on_joy_changed)
-	_add_settings_menu_item()
+	_setup_native_menu()
 	_start_round(true)
 	_apply_settings()
 	_fit_window()
@@ -344,6 +345,8 @@ func _apply_settings() -> void:
 func _on_settings_changed() -> void:
 	_apply_settings()
 	settings.save()
+	if state == LOBBY:
+		_sync_lobby_plaques()
 
 
 ## macOS reports a window's new size before its new mode while it goes in
@@ -412,6 +415,7 @@ func _on_joy_changed(id: int, connected: bool) -> void:
 				bots[seat] = Bot.new(round.players[seat], round, settings.bot_level, _seed * 31 + seat + 1)
 				views[seat].set_caption("BOT  %s" % BOT_NAMES[settings.bot_level])
 			if state == LOBBY:
+				_sync_lobby_plaques()
 				screens.refresh_lobby(_lobby_hint())
 		return
 
@@ -432,6 +436,8 @@ func _enter_title() -> void:
 	seats = [null, null, null, null]
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
+	for view in views:
+		view.set_caption("")
 	screens.show_title(settings)
 	screens.set_hud("")
 
@@ -446,14 +452,57 @@ func _enter_lobby() -> void:
 	if round == null or not attract or round.state == Round.OVER:
 		_start_round(true)
 	settings.save()
+	_sync_lobby_plaques()
 	screens.show_lobby(settings, seats, _lobby_hint())
 	screens.set_hud("")
 
 
+func _sync_lobby_plaques() -> void:
+	for i in seats.size():
+		var caption: String = seats[i].title.to_upper() if seats[i] != null else "BOT  %s" % BOT_NAMES[settings.bot_level]
+		views[i].set_caption(caption)
+
+
+func _on_lobby_seat_clicked(seat: int) -> void:
+	if state != LOBBY or seat < 0 or seat >= seats.size():
+		return
+	if seats[seat] != null:
+		seats[seat] = null
+		sfx.play("ui_back")
+	else:
+		for d in devices:
+			if not seats.has(d):
+				seats[seat] = d
+				sfx.play("ui_ok")
+				break
+	_sync_lobby_plaques()
+	screens.refresh_lobby(_lobby_hint())
+
+
+func _keyboard_seat_count() -> int:
+	var count := 0
+	for d in seats:
+		if d != null and d.kind == Devices.KEYBOARD:
+			count += 1
+	return count
+
+
+func _solo_keyboard() -> Devices.Device:
+	if state == PLAYING and _keyboard_seat_count() == 1:
+		for d in seats:
+			if d != null and d.kind == Devices.KEYBOARD:
+				return d
+	return null
+
+
 func _lobby_hint() -> String:
 	var lines: Array[String] = []
+	var keyboard_count := _keyboard_seat_count()
 	for d in seats:
 		if d != null:
+			if d.kind == Devices.KEYBOARD and keyboard_count == 1:
+				lines.append("Keyboard (Solo):  %s" % Devices.SOLO_HELP)
+				continue
 			# read the keyboard's labels now: the input source may have changed
 			var help: String = Devices.layout_help(d.keys) if d.kind == Devices.KEYBOARD else d.help
 			var label: String = d.title
@@ -462,7 +511,7 @@ func _lobby_hint() -> String:
 				if joy_name != "":
 					label = "%s (%s)" % [d.title, joy_name]
 			lines.append("%s:  %s" % [label, help])
-	lines.append("Enter or Start begins the match   ·   B leaves your seat   ·   Esc goes back")
+	lines.append("Enter or Start begins the match   ·   Swap or B leaves your seat   ·   Esc goes back")
 	return "\n".join(lines)
 
 
@@ -483,8 +532,9 @@ func _start_round(p_attract: bool) -> void:
 	if not attract:
 		# a press that started the match or the round (a second Start, or P)
 		# does not carry into it
+		var solo := _solo_keyboard()
 		for d in devices:
-			Devices.flush(d)
+			Devices.flush(d, d == solo)
 	_resume_ticks = 0
 	_seed = _fixed_seed if _fixed_seed >= 0 else _rng.randi()
 	round = Round.new()
@@ -613,9 +663,10 @@ func _after_results() -> void:
 func _physics_process(_delta: float) -> void:
 	if round == null:
 		return
+	var solo := _solo_keyboard()
 	for d in devices:
-		Devices.poll(d)
-	if state == LOBBY:
+		Devices.poll(d, d == solo)
+	if state == LOBBY and screens.mode() == "lobby":
 		_lobby_input()
 	elif state == PLAYING or state == ROUND_END or state == MATCH_END:
 		for d in devices:
@@ -668,8 +719,9 @@ func _update_fast_forward_hint() -> void:
 ## Resume, B to leave the menu) is not taken as a new press in the game:
 ## every device starts again from what is held now.
 func _hold_for_resume() -> void:
+	var solo := _solo_keyboard()
 	for d in devices:
-		Devices.flush(d)
+		Devices.flush(d, d == solo)
 	if state == PLAYING and round != null and round.state == Round.PLAYING:
 		_resume_ticks = RESUME_TICKS
 
@@ -698,6 +750,7 @@ func _lobby_input() -> void:
 			_start_match()
 			return
 	if changed:
+		_sync_lobby_plaques()
 		screens.refresh_lobby(_lobby_hint())
 
 
@@ -710,6 +763,7 @@ func _on_lobby_cancel(device_id: int) -> void:
 		if d != null and d.kind == Devices.GAMEPAD and d.id == device_id:
 			seats[i] = null
 			sfx.play("ui_back")
+			_sync_lobby_plaques()
 			screens.refresh_lobby(_lobby_hint())
 			return
 	if seats.count(null) == seats.size():
@@ -924,6 +978,8 @@ func _process(delta: float) -> void:
 		_attract_timer -= delta
 		if _attract_timer <= 0.0:
 			_start_round(true)
+			if state == LOBBY:
+				_sync_lobby_plaques()
 	stage.set_menu_focus(screens.mode() != "")
 	if _shot_path != "" and _frame >= _shot_frame:
 		var path := _shot_path
@@ -976,56 +1032,136 @@ func _shortcut_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Mac apps open their settings with Command-comma, from a "Settings…" item
-## in the application menu. Runs without a global menu (other systems,
-## headless runs) do nothing. The same function is the key callback: without
-## one, Godot passes the shortcut to the game as a plain key press instead.
-func _add_settings_menu_item() -> void:
-	if not NativeMenu.has_feature(NativeMenu.FEATURE_GLOBAL_MENU):
+enum GameMenu { LOBBY, PAUSE, RESTART, SETTINGS }
+
+
+func _setup_native_menu() -> void:
+	if OS.get_name() != "macOS" or DisplayServer.get_name() == "headless":
 		return
-	var menu := NativeMenu.get_system_menu(NativeMenu.APPLICATION_MENU_ID)
-	if menu.is_valid():
-		NativeMenu.add_item(menu, "Settings…", _open_settings_from_menu, _open_settings_from_menu, null, KEY_MASK_META | KEY_COMMA)
+	if not Engine.has_singleton("NativeMenu") or not NativeMenu.has_feature(NativeMenu.FEATURE_GLOBAL_MENU):
+		return
+	var bar := MenuBar.new()
+	bar.prefer_global_menu = true
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var game_menu := PopupMenu.new()
+	game_menu.name = "Game"
+	game_menu.add_item("Lobby", GameMenu.LOBBY, KEY_MASK_META | KEY_L)
+	game_menu.add_item("Pause / Resume", GameMenu.PAUSE, KEY_MASK_META | KEY_P)
+	game_menu.add_item("Restart Match", GameMenu.RESTART, KEY_MASK_META | KEY_R)
+	game_menu.add_separator()
+	game_menu.add_item("Settings…", GameMenu.SETTINGS, KEY_MASK_META | KEY_COMMA)
+	game_menu.id_pressed.connect(_on_game_menu)
+	bar.add_child(game_menu)
+
+	var view_menu := PopupMenu.new()
+	view_menu.name = "View"
+	view_menu.add_item("Toggle Full Screen", 0, KEY_MASK_CTRL | KEY_MASK_META | KEY_F)
+	view_menu.id_pressed.connect(func(_id: int): _toggle_fullscreen())
+	bar.add_child(view_menu)
+
+	var help_menu := PopupMenu.new()
+	help_menu.name = "Help"
+	help_menu.system_menu_id = NativeMenu.HELP_MENU_ID
+	help_menu.add_item("How to Play", 0, KEY_MASK_META | KEY_SLASH)
+	help_menu.id_pressed.connect(func(_id: int): _open_help_shortcut())
+	bar.add_child(help_menu)
+	add_child(bar)
+
+	# Keep Settings in the standard macOS application menu as well.
+	var app_menu := NativeMenu.get_system_menu(NativeMenu.APPLICATION_MENU_ID)
+	if app_menu.is_valid():
+		NativeMenu.add_item(app_menu, "Settings…", _open_settings_from_menu, _open_settings_from_menu, null, KEY_MASK_META | KEY_COMMA)
 
 
-## Settings… from the application menu: from the title as its Settings row
-## does; during a match (in play, on the standings or in the pause menu)
-## through the pause menu, so Back returns there. The lobby, Help and an
-## open Settings are left as they are. The menu passes the item's tag.
+func _on_game_menu(id: int) -> void:
+	match id:
+		GameMenu.LOBBY: _enter_lobby()
+		GameMenu.PAUSE: _toggle_pause_shortcut()
+		GameMenu.RESTART: _restart_shortcut()
+		GameMenu.SETTINGS: _open_settings_shortcut()
+
+
+func _toggle_pause_shortcut() -> void:
+	if state in [PLAYING, ROUND_END, MATCH_END]:
+		_set_paused(not paused)
+
+
+func _restart_shortcut() -> void:
+	if state in [PLAYING, ROUND_END, MATCH_END]:
+		_start_match()
+
+
 func _open_settings_from_menu(_tag: Variant = null) -> void:
-	var mode: String = screens.mode()
-	if state == TITLE and mode == "title":
-		screens.show_settings(settings, "title")
-	elif state in [PLAYING, ROUND_END, MATCH_END] and mode in ["", "results", "pause"]:
-		if not paused:
-			_set_paused(true)
-		screens.show_settings(settings, "pause")
+	_open_settings_shortcut()
+
+
+## Settings and Help return to the screen from which they were opened.
+func _shortcut_return_to() -> String:
+	match screens.mode():
+		"title": return "title"
+		"lobby": return "lobby"
+		"", "results", "pause":
+			if state in [PLAYING, ROUND_END, MATCH_END]:
+				if not paused:
+					_set_paused(true)
+				return "pause"
+	return ""
+
+
+func _open_settings_shortcut() -> void:
+	var return_to := _shortcut_return_to()
+	if return_to != "":
+		screens.show_settings(settings, return_to)
+
+
+func _open_help_shortcut() -> void:
+	var return_to := _shortcut_return_to()
+	if return_to != "":
+		screens.show_help(return_to)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_F11:
-			settings.window_mode = 0 if settings.window_mode == 2 else 2
-			screens.sync_window_mode(settings.window_mode)
-			_on_settings_changed()
+		if _is_fullscreen_key(event):
+			_toggle_fullscreen()
 		elif event.physical_keycode == KEY_ESCAPE and (screens.mode() == "" or screens.mode() == "results") and state in [PLAYING, ROUND_END, MATCH_END]:
 			_set_paused(true)
-			get_viewport().set_input_as_handled()
+		elif event.meta_pressed and OS.get_name() == "macOS":
+			var code: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
+			match code:
+				KEY_L: _enter_lobby()
+				KEY_COMMA: _open_settings_shortcut()
+				KEY_P: _toggle_pause_shortcut()
+				KEY_R: _restart_shortcut()
+				KEY_SLASH: _open_help_shortcut()
+				_: return
+		else:
+			return
+		get_viewport().set_input_as_handled()
 
 
-## Switching to another app pauses a match, so nobody loses their window
-## while they are away, and the hall is drawn at a low frame rate until the
-## game has the focus again. The match stays paused until a player resumes.
+func _has_human_player() -> bool:
+	return seats.count(null) < seats.size()
+
+
+## Keep the match paused after focus returns. Only app focus affects the FPS cap.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not _background:
 		_background = true
 		_focus_fps = Engine.max_fps
 		Engine.max_fps = BACKGROUND_FPS
-		if not paused and not _quitting and (state == PLAYING or state == ROUND_END):
-			_set_paused(true)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _background:
 		_background = false
 		Engine.max_fps = _focus_fps
+
+	if paused or _quitting:
+		return
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		if state == PLAYING and _has_human_player():
+			_set_paused(true)
+		elif state == ROUND_END and what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_set_paused(true)
 
 
 ## The pointer is hidden over the hall while a round is played and the mouse
@@ -1053,6 +1189,7 @@ func _show_menu_shot() -> void:
 			_enter_lobby()
 			seats[0] = devices[0]
 			seats[2] = devices[4] if devices.size() > 4 else null
+			_sync_lobby_plaques()
 			screens.refresh_lobby(_lobby_hint())
 		"help":
 			_enter_title()

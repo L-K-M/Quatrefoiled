@@ -18,6 +18,7 @@ signal settings_changed
 signal confirm_pressed
 signal moved
 signal lobby_cancel(device_id: int)
+signal seat_clicked(seat: int)
 
 var _dim: ColorRect
 var _panel: Panel
@@ -25,6 +26,8 @@ var _panel_style: StyleBoxFlat
 var _heading: Label
 var _sub: Label
 var _body: Label
+var _controls_body: Label
+var _help_divider: ColorRect
 var _honours: Label
 var _settings_plate: Panel
 var _list: OptionList
@@ -43,6 +46,7 @@ var _results_actions := false
 const RESULTS_GRACE_MS := 600
 var _return_focus := 0
 var _return_to := ""
+var _lobby_ready_hint := ""
 var _settings: RefCounted
 var sfx: Node                      # the sound bank, set by the game; may be null in tests
 var _display: Font
@@ -74,13 +78,35 @@ class FoilMark extends Control:
 			draw_polyline(points, lead, 2.5, true)
 
 
-const HELP := "Keep your window standing. Fill a row with glass to shatter it. You can swap the falling piece with the one waiting on your table. The piece you put back falls next.
+const HELP_RULES := "RULES
+Keep your window standing. Fill a row with glass to shatter it. You can swap the falling piece with the one waiting on your table. The piece you put back falls next.
 
 The glass that finishes a row chooses your rival. Ruby glass sends shards to Ruby. Clear glass divides them among surviving rivals.
 
 Incoming shards wait in the tray beside your window. Clear rows to break them before they rise from below. One row is enough to defend. Clear several at once, or on consecutive drops, to send shards back.
 
 At 1:06 the tide starts lifting every stack. The last window standing wins the round. First through fourth place earn 4, 3, 2 and 1 point. Reach the match target to win."
+
+
+const HELP_CONTROLS := "SOLO KEYBOARD
+Move left / right	← / → or A / D
+Soft drop	Down or S
+Turn / turn back	Up, W or X / Z, Q or comma
+Hard drop	Space
+Swap	Shift, C or E
+
+SHARED KEYBOARD
+	Move · Soft drop · Turn / back · Drop · Swap
+%s
+
+GAMEPAD
+Move / soft drop	Stick or D-pad
+Turn / turn back	A or RB / B or LB
+Hard drop / swap	X, RT or D-pad Up / Y or LT
+
+SHORTCUTS
+Pause	Esc, P or Start
+Full screen	F11"
 
 
 func _ready() -> void:
@@ -146,10 +172,23 @@ func _ready() -> void:
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	_body = _label(_text, 27, Color(0.90, 0.87, 0.80))
-	_place(_body, Control.PRESET_CENTER_TOP, -470, 110, 470, 800)
+	_place(_body, Control.PRESET_CENTER, -688, -425, -105, 315)
+	_body.custom_maximum_size.x = 583.0
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_body.visible = false
+
+	_controls_body = _label(_text, 25, Color(0.90, 0.87, 0.80))
+	_controls_body.add_theme_constant_override("line_spacing", 0)
+	_controls_body.tab_stops = PackedFloat32Array([246.0])
+	_place(_controls_body, Control.PRESET_CENTER, -42, -425, 688, 390)
+	_controls_body.visible = false
+
+	_help_divider = ColorRect.new()
+	_help_divider.color = _panel_style.border_color
+	_help_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_help_divider, Control.PRESET_CENTER, -76, -425, -74, 390)
+	_help_divider.visible = false
 
 	_honours = _label(_text, 27, Color(0.93, 0.85, 0.66))
 	_place(_honours, Control.PRESET_CENTER_BOTTOM, -700, -250, 700, -112)
@@ -253,6 +292,8 @@ func _open(mode: String, dim: float) -> void:
 	_list.offset_top = -170.0
 	_list.offset_bottom = 430.0
 	_body.visible = false
+	_controls_body.visible = false
+	_help_divider.visible = false
 	_honours.visible = false
 	_heading.visible = true
 	_sub.visible = true
@@ -277,7 +318,7 @@ func _place_panel(mode: String) -> void:
 		"pause":
 			_set_panel(-440, -470, 440, 180)
 		"help":
-			_set_panel(-520, -470, 520, 440)
+			_set_panel(-728, -470, 728, 440)
 		"results":
 			# "SAPPHIRE TAKES THE ROUND" is about 1590 px wide
 			_set_panel(-840, -470, 840, 200)
@@ -304,6 +345,8 @@ func hide_all() -> void:
 	_heading.visible = false
 	_sub.visible = false
 	_body.visible = false
+	_controls_body.visible = false
+	_help_divider.visible = false
 	_honours.visible = false
 	_hint.visible = false
 	_mark.visible = false
@@ -324,13 +367,17 @@ func show_title(settings: RefCounted) -> void:
 func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
 	_settings = settings
 	_seats = seats
+	_lobby_ready_hint = ready_hint
 	_open("lobby", 0.5)
 	_list.accept_enabled = false
 	_heading.text = "TAKE A SEAT"
 	_sub.text = _lobby_sub()
 	_seat_rows = []
 	for i in 4:
-		_seat_rows.append(_list.add_text("%s window" % Palette.SEAT_NAMES[i], _seat_text(i)))
+		var swatch := Palette.seat_color(i).linear_to_srgb()
+		_seat_rows.append(_list.add_text(
+			"%s window" % Palette.SEAT_NAMES[i], _seat_text(i), swatch, func(): seat_clicked.emit(i)
+		))
 	_skill_row = _list.add_option("Bot skill", ["Easy", "Normal", "Hard"], settings.bot_level)
 	_target_row = _list.add_option("Match length", ["First to 5", "First to 10", "First to 15"], settings.target_index)
 	_start_row = _list.add_action(_start_label(), func(): start_pressed.emit())
@@ -340,7 +387,7 @@ func show_lobby(settings: RefCounted, seats: Array, ready_hint: String) -> void:
 
 ## Read from the keyboard layout each time, like the seat help in the hint.
 func _lobby_sub() -> String:
-	return "Join with %s, %s, %s, %s or gamepad A. Use Swap to leave your seat." % [
+	return "Click a seat, or join with %s, %s, %s, %s or gamepad A." % [
 		Devices.join_label(0), Devices.join_label(1), Devices.join_label(2), Devices.join_label(3),
 	]
 
@@ -355,6 +402,7 @@ func _seat_text(seat: int) -> String:
 
 
 func refresh_lobby(ready_hint: String) -> void:
+	_lobby_ready_hint = ready_hint
 	if _mode != "lobby":
 		return
 	for i in 4:
@@ -370,12 +418,34 @@ func show_help(return_to: String) -> void:
 	_open("help", 0.72)
 	_heading.visible = false
 	_sub.visible = false
-	_body.text = HELP
+	_body.text = HELP_RULES
 	_body.visible = true
-	_list.offset_top = 290.0
-	_list.offset_bottom = 380.0
+	_controls_body.text = HELP_CONTROLS % _shared_keyboard_controls()
+	if OS.get_name() == "macOS":
+		_controls_body.text += " or Ctrl+Cmd+F or Cmd+Return
+Lobby / Settings	Cmd+L / Cmd+,
+Pause / Restart / Help	Cmd+P / Cmd+R / Cmd+/"
+	_controls_body.visible = true
+	_help_divider.visible = true
+	_list.offset_left = -709.0
+	_list.offset_right = -105.0
+	_list.offset_top = 337.0
+	_list.offset_bottom = 387.0
 	_list.add_action("Back", func(): _go_back())
 	_hint.text = "Enter, A, Esc or B to go back"
+
+
+func _shared_keyboard_controls() -> String:
+	var rows: PackedStringArray = []
+	for layout: Dictionary in Devices.LAYOUTS:
+		var keys: Array = layout.keys.map(Devices.key_label)
+		if layout.keys[Devices.LEFT] == KEY_KP_4:
+			keys[Devices.LEFT] = "Numpad " + keys[Devices.LEFT]
+		if layout.keys[Devices.LEFT] == KEY_LEFT:
+			keys[Devices.LEFT] = "←"
+			keys[Devices.RIGHT] = "→"
+		rows.append("%s	%s / %s · %s · %s / %s · %s · %s" % ([layout.title] + keys))
+	return "\n".join(rows)
 
 
 func show_settings(settings: RefCounted, return_to: String) -> void:
@@ -530,7 +600,7 @@ func _go_back() -> void:
 	if _return_to == "pause":
 		show_pause(_settings)
 	elif _return_to == "lobby":
-		show_lobby(_settings, _seats, _hint.text)
+		show_lobby(_settings, _seats, _lobby_ready_hint)
 	else:
 		show_title(_settings)
 	_list.focus = _return_focus
@@ -542,7 +612,7 @@ func _on_changed(index: int) -> void:
 			_settings.bot_level = _list.option_value(index)
 		elif index == _target_row:
 			_settings.target_index = _list.option_value(index)
-		_settings.save()
+		settings_changed.emit()
 		return
 	if _mode != "settings":
 		return

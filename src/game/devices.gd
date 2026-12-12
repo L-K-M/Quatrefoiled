@@ -14,6 +14,14 @@ const LAYOUTS: Array = [
 	{"title": "Keyboard C", "keys": [KEY_J, KEY_L, KEY_K, KEY_I, KEY_U, KEY_N, KEY_H]},
 	{"title": "Keyboard D", "keys": [KEY_KP_4, KEY_KP_6, KEY_KP_5, KEY_KP_8, KEY_KP_7, KEY_KP_0, KEY_KP_9]},
 ]
+const SOLO_HELP := "Arrows or WASD move   ·   Up / W / X turn   ·   Z / Q turn back   ·   Space drop   ·   Shift / C / E swap"
+const SOLO_BUTTONS := {
+	"cw": [KEY_UP, KEY_W, KEY_X],
+	"ccw": [KEY_Z, KEY_Q, KEY_COMMA],
+	"hard": [KEY_SPACE],
+	"swap": [KEY_SHIFT, KEY_C, KEY_E],
+}
+
 const LEFT := 0
 const RIGHT := 1
 const SOFT := 2
@@ -44,6 +52,7 @@ class Device:
 	var _prev := {}
 	var _stick := 0
 	var _tapped := {}             # one-shot buttons pressed and not yet reported, with how often
+	var _command_keys := {}      # physical keys pressed as macOS shortcuts
 	var _triggers := {}           # which triggers are past their press point
 
 
@@ -153,21 +162,35 @@ static func _button(d: Device, button: int) -> bool:
 ## between two ticks, or inside a hitch where several ticks run on one input
 ## snapshot, still turns, drops or swaps. Two presses before a tick are
 ## reported on two ticks. Fed by TapLatch.
-static func note(devices: Array, event: InputEvent) -> void:
+static func note(devices: Array, event: InputEvent, solo_keyboard: Device = null) -> void:
 	var key := event as InputEventKey
 	if key != null:
-		if not key.pressed or key.echo:
+		if key.echo:
 			return
+		var command := OS.get_name() == "macOS" and key.meta_pressed
 		for d: Device in devices:
 			if d.kind != KEYBOARD:
 				continue
-			match d.keys.find(key.physical_keycode):
+			# A native accelerator can leave the physical key held even when
+			# Input does not report Command as held. Ignore it until key-up.
+			if key.pressed and command:
+				d._command_keys[key.physical_keycode] = true
+				continue
+			d._command_keys.erase(key.physical_keycode)
+			if not key.pressed:
+				continue
+			var binding: int = d.keys.find(key.physical_keycode)
+			match binding:
 				CW: _tap(d, "cw")
 				CCW: _tap(d, "ccw")
 				HARD:
 					_tap(d, "hard")
 					_tap(d, "join")
 				SWAP: _tap(d, "swap")
+			if d == solo_keyboard and binding < CW:
+				var action := _solo_button(key.physical_keycode)
+				if action != "":
+					_tap(d, action)
 			if key.physical_keycode == KEY_P:
 				_tap(d, "pause")
 		return
@@ -196,6 +219,24 @@ static func note(devices: Array, event: InputEvent) -> void:
 			JOY_BUTTON_X, JOY_BUTTON_DPAD_UP: _tap(d, "hard")
 			JOY_BUTTON_Y: _tap(d, "swap")
 			JOY_BUTTON_START: _tap(d, "pause")
+
+
+static func _solo_button(code: Key) -> String:
+	for action: String in SOLO_BUTTONS:
+		if code in SOLO_BUTTONS[action]:
+			return action
+	return ""
+
+
+static func _key_held(d: Device, code: Key) -> bool:
+	return not d._command_keys.has(code) and Input.is_physical_key_pressed(code)
+
+
+static func _any_key_held(d: Device, keys: Array) -> bool:
+	for code: Key in keys:
+		if _key_held(d, code):
+			return true
+	return false
 
 
 ## Follows a trigger past its press point (0.6) and back below 0.4, so a
@@ -231,9 +272,9 @@ static func _take(d: Device, action: String) -> bool:
 ## Forgets every press so far and takes what is held now as already held,
 ## for the moments when a button that worked a menu must not also reach the
 ## game. Nothing reads as pressed until the next poll.
-static func flush(d: Device) -> void:
+static func flush(d: Device, solo_keyboard: bool = false) -> void:
 	d._tapped.clear()
-	poll(d)
+	poll(d, solo_keyboard)
 	d.pad.rot_cw = false
 	d.pad.rot_ccw = false
 	d.pad.hard = false
@@ -245,7 +286,7 @@ static func flush(d: Device) -> void:
 
 ## Reads the device. Call once per game tick: the one-shot flags are true
 ## only on the tick the button went down.
-static func poll(d: Device) -> void:
+static func poll(d: Device, solo_keyboard: bool = false) -> void:
 	var left := false
 	var right := false
 	var soft := false
@@ -256,16 +297,24 @@ static func poll(d: Device) -> void:
 	var pause := false
 	var join := false
 	if d.kind == KEYBOARD:
-		left = Input.is_physical_key_pressed(d.keys[LEFT])
-		right = Input.is_physical_key_pressed(d.keys[RIGHT])
-		soft = Input.is_physical_key_pressed(d.keys[SOFT])
-		cw = Input.is_physical_key_pressed(d.keys[CW])
-		ccw = Input.is_physical_key_pressed(d.keys[CCW])
-		hard = Input.is_physical_key_pressed(d.keys[HARD])
-		swap = Input.is_physical_key_pressed(d.keys[SWAP])
+		left = _key_held(d, d.keys[LEFT])
+		right = _key_held(d, d.keys[RIGHT])
+		soft = _key_held(d, d.keys[SOFT])
+		cw = _key_held(d, d.keys[CW])
+		ccw = _key_held(d, d.keys[CCW])
+		hard = _key_held(d, d.keys[HARD])
+		swap = _key_held(d, d.keys[SWAP])
 		join = hard
-		pause = Input.is_physical_key_pressed(KEY_P)
-	else:
+		if solo_keyboard:
+			left = left or _any_key_held(d, [KEY_LEFT, KEY_A])
+			right = right or _any_key_held(d, [KEY_RIGHT, KEY_D])
+			soft = soft or _any_key_held(d, [KEY_DOWN, KEY_S])
+			cw = cw or _any_key_held(d, SOLO_BUTTONS.cw)
+			ccw = ccw or _any_key_held(d, SOLO_BUTTONS.ccw)
+			hard = hard or _any_key_held(d, SOLO_BUTTONS.hard)
+			swap = swap or _any_key_held(d, SOLO_BUTTONS.swap)
+		pause = _key_held(d, KEY_P)
+	elif d.kind == GAMEPAD:
 		var x := Input.get_joy_axis(d.id, JOY_AXIS_LEFT_X)
 		var y := Input.get_joy_axis(d.id, JOY_AXIS_LEFT_Y)
 		if x > 0.5:
